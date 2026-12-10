@@ -4,8 +4,8 @@ import { speak, spokenPart, stopSpeaking } from './speech.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
 import { isDismissal, matchWake } from './wake.ts'
 
-/** Depois de responder (ou de ser chamada) não é preciso repetir o nome durante este tempo. */
-const FOLLOW_UP = 8000
+/** Quando só se diz «Olivia», tempo para começar a dizer o pedido. */
+const AFTER_NAME = 8000
 
 export type VoiceState = 'off' | 'starting' | 'listening' | 'awake' | 'thinking' | 'speaking'
 
@@ -39,19 +39,23 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
     let alive = true
     let busy = false
     let awakeUntil = 0
+    let answeredAt = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     let queue = Promise.resolve()
     let release = () => {}
 
-    const wait = () => {
+    /** Volta ao início: o próximo pedido tem de começar por «Olivia». */
+    const reset = () => {
       clearTimeout(timer)
       awakeUntil = 0
       if (alive) setState('listening')
     }
+    /** Chamada só pelo nome: aceita uma frase, e só uma. */
     const wake = () => {
       clearTimeout(timer)
-      awakeUntil = Date.now() + FOLLOW_UP
-      timer = setTimeout(wait, FOLLOW_UP)
+      awakeUntil = Date.now() + AFTER_NAME
+      // Uma frase começada a tempo conta mesmo que acabe depois.
+      timer = setTimeout(() => alive && setState('listening'), AFTER_NAME)
       if (alive) setState('awake')
     }
 
@@ -67,30 +71,35 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
       }
       if (!alive) return
       busy = false
-      wake()
+      answeredAt = Date.now()
+      setHeard('')
+      reset()
     }
 
-    const handle = async (audio: Float32Array) => {
-      // Conta o momento em que a frase começou, não o fim da transcrição.
-      const wasAwake = Date.now() - audio.length / 16 < awakeUntil
+    const handle = async (audio: Float32Array, startedAt: number) => {
       const text = await transcribe(audio)
-      if (!alive || busy || !text) return
-      setHeard(text)
+      // O que foi dito antes da última resposta já não conta.
+      if (!alive || busy || !text || startedAt < answeredAt) return
       const called = matchWake(text)
-      const command = called ?? (wasAwake ? text : null)
+      const command = called ?? (startedAt < awakeUntil ? text : null)
       if (command === null) return
+      // Só se mostra o que lhe foi dirigido.
+      setHeard(text)
       if (!command) {
         beep()
         void window.olivia?.show()
         return wake()
       }
-      if (isDismissal(command)) return wait()
+      reset()
+      if (isDismissal(command)) return
       void window.olivia?.show()
       await answer(command)
     }
 
     const segmenter = createSegmenter((audio) => {
-      queue = queue.then(() => handle(audio)).catch((e) => latest.current.onError(`Modo de voz: ${e.message}`))
+      // O momento em que a frase começou; a transcrição apaga o tamanho do áudio.
+      const startedAt = Date.now() - audio.length / 16
+      queue = queue.then(() => handle(audio, startedAt)).catch((e) => latest.current.onError(`Modo de voz: ${e.message}`))
     })
 
     const start = async () => {

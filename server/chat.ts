@@ -9,7 +9,7 @@ import { runCodex } from './providers/codex.ts'
 import { runOpenAI } from './providers/openai.ts'
 import { ensurePxpipe } from './pxpipe.ts'
 import type { Run, Turn } from './providers/types.ts'
-import { candidatesFor, route, type Choice } from './router.ts'
+import { candidatesFor, fastest, route, type Choice } from './router.ts'
 
 const RUNNERS: Record<string, Run> = { 'claude-cli': runClaude, 'codex-cli': runCodex, openai: runOpenAI }
 
@@ -125,9 +125,11 @@ export async function send(
     try {
       const history = messages.list(conversation.id)
       const turns = toTurns(history)
-      if (auto) choice = await route(candidates, turns, RUNNERS, SANDBOX, signal)
+      // Por voz a rapidez conta: sem o passo de escolha, vai direto ao modelo mais leve.
+      const quick = auto && input.voice ? fastest(candidates) : null
+      if (auto) choice = quick ?? (await route(candidates, turns, RUNNERS, SANDBOX, signal))
       const { model, provider } = choice!
-      if (auto) effort = choice!.effort
+      if (auto) effort = quick ? (model.efforts.includes('low') ? 'low' : choice!.effort) : choice!.effort
       else if (model.efforts.includes(conversation.effort)) effort = conversation.effort
       else effort = model.efforts.at(-1) ?? null
       if (auto) {

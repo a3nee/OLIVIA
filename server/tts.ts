@@ -1,77 +1,39 @@
 /**
- * Voz da OLIVIA: a Raquel (português de Portugal), do serviço gratuito de leitura
- * em voz alta do Edge. O texto a ler é enviado à Microsoft.
+ * Voz da OLIVIA: a voz feminina em português de Portugal do Google Tradutor
+ * (gratuita e rápida). O texto a ler é enviado ao Google.
  */
-import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts'
+const URL_BASE = 'https://translate.google.com/translate_tts'
+/** O serviço só aceita pedidos curtos. */
+const CHUNK = 200
+const TIMEOUT = 8000
 
-const VOICE = 'pt-PT-RaquelNeural'
-/** Só se a Raquel falhar de todo: mais vale outra voz portuguesa do que silêncio. */
-const BACKUP = 'pt-PT-DuarteNeural'
-const TIMEOUT = 12_000
-const CHUNK = 220
-/**
- * O serviço recusa alguns pedidos da Raquel sem razão aparente. Uma diferença que
- * não se ouve costuma passar, por isso pedem-se variantes ao mesmo tempo.
- */
-const ROUNDS = [
-  ['+0%', '-1%', '-3%'],
-  ['-2%', '+1%', '-4%'],
-  ['+2%', '-5%', '+3%'],
-]
-
-const escapeXml = (text: string) =>
-  text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
-async function attempt(text: string, voice: string, rate: string): Promise<Buffer> {
-  const tts = new MsEdgeTTS()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('O serviço de voz não respondeu.')), TIMEOUT)
-  })
-  const read = async () => {
-    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3)
-    const chunks: Buffer[] = []
-    for await (const chunk of tts.toStream(escapeXml(text), { rate }).audioStream) chunks.push(chunk as Buffer)
-    const audio = Buffer.concat(chunks)
-    if (!audio.length) throw new Error('O serviço de voz não devolveu som.')
-    return audio
-  }
-  try {
-    return await Promise.race([read(), late])
-  } finally {
-    clearTimeout(timer)
-    tts.close()
-  }
-}
-
-async function sentence(text: string): Promise<Buffer> {
-  for (const rates of ROUNDS) {
-    try {
-      return await Promise.any(rates.map((rate) => attempt(text, VOICE, rate)))
-    } catch {
-      // Tenta as variantes seguintes.
-    }
-  }
-  return attempt(text, BACKUP, '+0%')
-}
-
-/** Junta frases até um tamanho razoável: pedidos curtos falham menos e chegam mais depressa. */
+/** Parte o texto por frases e, se for preciso, por palavras. */
 export function split(text: string): string[] {
   const parts: string[] = []
-  for (const piece of text.match(/[^.!?…\n]+[.!?…]*|[.!?…]+/g) ?? []) {
-    const clean = piece.trim()
-    if (!clean) continue
+  const add = (piece: string) => {
     const last = parts.at(-1)
-    if (last && last.length + clean.length < CHUNK) parts[parts.length - 1] = `${last} ${clean}`
-    else parts.push(clean)
+    if (last && last.length + piece.length < CHUNK) parts[parts.length - 1] = `${last} ${piece}`
+    else parts.push(piece)
+  }
+  for (const sentence of text.match(/[^.!?…\n]+[.!?…]*|[.!?…]+/g) ?? []) {
+    const clean = sentence.trim()
+    if (!clean) continue
+    if (clean.length <= CHUNK) add(clean)
+    else for (const word of clean.split(/\s+/)) add(word.slice(0, CHUNK))
   }
   return parts
+}
+
+async function fetchPart(text: string): Promise<Buffer> {
+  const query = new URLSearchParams({ ie: 'UTF-8', client: 'tw-ob', tl: 'pt-PT', q: text })
+  const res = await fetch(`${URL_BASE}?${query}`, { signal: AbortSignal.timeout(TIMEOUT) })
+  if (!res.ok) throw new Error(`O serviço de voz respondeu ${res.status}.`)
+  return Buffer.from(await res.arrayBuffer())
 }
 
 export async function synthesize(text: string): Promise<Buffer> {
   const parts = split(text)
   const audio: Buffer[] = []
-  // Poucas frases de cada vez, para não abrir dezenas de ligações.
-  for (let i = 0; i < parts.length; i += 3) audio.push(...(await Promise.all(parts.slice(i, i + 3).map(sentence))))
+  for (let i = 0; i < parts.length; i += 4) audio.push(...(await Promise.all(parts.slice(i, i + 4).map(fetchPart))))
   return Buffer.concat(audio)
 }

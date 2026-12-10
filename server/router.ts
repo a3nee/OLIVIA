@@ -37,6 +37,12 @@ export function candidatesFor(settings: Settings, needsFiles: boolean): Choice[]
   })
 }
 
+/** O modelo mais rápido disponível, ou null: usado nos pedidos por voz. */
+export const fastest = (candidates: Choice[]): Choice | null =>
+  candidates.find((c) => /haiku/i.test(c.model.model)) ??
+  candidates.find((c) => /luna|mini|flash|nano/i.test(c.model.model)) ??
+  null
+
 /** Usa um modelo pequeno para escolher quem responde. Se falhar, usa um intermédio. */
 export async function route(
   candidates: Choice[],

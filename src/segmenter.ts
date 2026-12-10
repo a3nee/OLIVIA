@@ -1,7 +1,7 @@
 /** Corta o som contínuo do microfone em frases, pelo volume. */
 const RATE = 16_000
 const MIN_LEVEL = 0.012
-const END_SILENCE = 0.8
+const END_SILENCE = 0.65
 const MIN_SPEECH = 0.35
 const MAX_LENGTH = 20
 const PRE_ROLL = 0.3

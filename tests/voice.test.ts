@@ -33,7 +33,7 @@ test('corta uma frase depois do silêncio e ignora estalidos', () => {
 
 test('parte o texto a ler em pedaços curtos, sem perder nada', () => {
   const parts = split('Uma frase. '.repeat(60) + '\nFim')
-  assert.ok(parts.length > 1 && parts.every((p) => p.length <= 220))
+  assert.ok(parts.length > 1 && parts.every((p) => p.length <= 200))
   assert.equal(parts.join(' ').match(/frase/g)?.length, 60)
   assert.ok(parts.at(-1)!.endsWith('Fim'))
 })
