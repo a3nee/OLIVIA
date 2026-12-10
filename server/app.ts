@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { EFFORTS, type Conversation, type Project, type Settings } from '../shared/types.ts'
 import { send } from './chat.ts'
-import { getSettings, saveSettings, setKey } from './config.ts'
+import { addSuggestedModels, getSettings, saveSettings, setKey } from './config.ts'
 import { conversations, messages, projects } from './db.ts'
 import { createProjectFolder, exportConversation, listNotes, projectFolder, saveNote } from './memory.ts'
 import { pxpipeStatus } from './pxpipe.ts'
@@ -135,7 +135,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     const provider = getSettings().providers.find((p) => p.id === id)
     if (!provider) throw new HttpError(404, 'Fornecedor desconhecido')
     if (action === 'key' && method === 'PUT') {
-      setKey(id, str((await body(req)).key).trim())
+      const key = str((await body(req)).key).trim()
+      setKey(id, key)
+      if (key) addSuggestedModels(id)
       return json(res, getSettings())
     }
     if (action === 'models' && method === 'GET') {

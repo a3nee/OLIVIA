@@ -3,7 +3,9 @@ import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from '@hugging
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 
-const MODEL = 'onnx-community/whisper-small'
+/** Na placa gráfica usa-se o modelo grande, bem mais certeiro; no processador, o pequeno. */
+const MODEL = 'onnx-community/whisper-large-v3-turbo'
+const SMALL = 'onnx-community/whisper-small'
 
 // O motor vem dentro da app; sem isto seria carregado de um CDN.
 env.backends.onnx.wasm!.wasmPaths = { mjs, wasm }
@@ -30,17 +32,25 @@ async function create() {
   const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
   if (await gpu?.requestAdapter().catch(() => null)) {
     try {
-      return await pipeline('automatic-speech-recognition', MODEL, {
+      const loaded = await pipeline('automatic-speech-recognition', MODEL, {
         device: 'webgpu',
-        dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' },
+        dtype: { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' },
         progress_callback,
       })
+      void forgetOldModel()
+      return loaded
     } catch (e) {
       console.warn('Sem placa gráfica para a transcrição, uso o processador.', e)
       files.clear()
     }
   }
-  return pipeline('automatic-speech-recognition', MODEL, { device: 'wasm', dtype: 'q8', progress_callback })
+  return pipeline('automatic-speech-recognition', SMALL, { device: 'wasm', dtype: 'q8', progress_callback })
+}
+
+/** O modelo que se usava antes ocupa centenas de MB no disco. */
+async function forgetOldModel() {
+  const cache = await caches.open('transformers-cache')
+  for (const request of await cache.keys()) if (request.url.includes('/whisper-small/')) await cache.delete(request)
 }
 
 /** Sem áudio só carrega o modelo, para adiantar enquanto a pessoa fala. */

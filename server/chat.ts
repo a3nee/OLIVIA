@@ -159,7 +159,8 @@ export async function send(
         system: systemPrompt(project, settings.userInstructions, memory, autoMemory, input.voice),
         turns,
         mode,
-        web: conversation.web,
+        // Por voz não há botão para ligar a pesquisa: fica disponível e o modelo usa-a se for preciso.
+        web: conversation.web || Boolean(input.voice),
         cwd,
         signal,
       })

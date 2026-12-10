@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { createSegmenter } from './segmenter.ts'
 import { speak, spokenPart, stopSpeaking } from './speech.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
-import { isDismissal, matchWake } from './wake.ts'
+import type { VadReply } from './vad.worker.ts'
+import { isDismissal, matchWake, seemsUnfinished } from './wake.ts'
 
 /** Quando só se diz «Olivia», tempo para começar a dizer o pedido. */
 const AFTER_NAME = 8000
 
 export type VoiceState = 'off' | 'starting' | 'listening' | 'awake' | 'thinking' | 'speaking'
+
+/** O que o Whisper costuma inventar quando não percebe nada. */
+const INVENTED = /^\W*(legendas?\b.*|obrigad[oa]( por assistir.*)?|ate a proxima.*|tchau|e ai|\.+)\W*$/i
 
 function beep() {
   const context = new AudioContext()
@@ -76,10 +80,11 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
       reset()
     }
 
-    const handle = async (audio: Float32Array, startedAt: number) => {
-      const text = await transcribe(audio)
+    const handle = async (heardText: Promise<string>, startedAt: number) => {
+      const text = await heardText
       // O que foi dito antes da última resposta já não conta.
       if (!alive || busy || !text || startedAt < answeredAt) return
+      if (INVENTED.test(text.normalize('NFD').replace(/\p{M}/gu, ''))) return
       const called = matchWake(text)
       const command = called ?? (startedAt < awakeUntil ? text : null)
       if (command === null) return
@@ -96,26 +101,61 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
       await answer(command)
     }
 
-    const segmenter = createSegmenter((audio) => {
-      // O momento em que a frase começou; a transcrição apaga o tamanho do áudio.
-      const startedAt = Date.now() - audio.length / 16
-      queue = queue.then(() => handle(audio, startedAt)).catch((e) => latest.current.onError(`Modo de voz: ${e.message}`))
-    })
+    const segmenter = createSegmenter<Promise<string>>(
+      (audio, early) => {
+        // O momento em que a frase começou; a transcrição apaga o tamanho do áudio.
+        const startedAt = Date.now() - audio.length / 16
+        // Se nada se disse desde a pausa, a transcrição já está feita.
+        const text = early ?? transcribe(audio)
+        queue = queue.then(() => handle(text, startedAt)).catch((e) => latest.current.onError(`Modo de voz: ${e.message}`))
+      },
+      (audio, verdict) => {
+        const text = transcribe(audio)
+        text.then(
+          (said) => {
+            verdict(seemsUnfinished(said))
+            // Vai mostrando o que apanhou, só quando é para ela.
+            if (alive && !busy && (matchWake(said) !== null || Date.now() < awakeUntil)) setHeard(said)
+          },
+          () => verdict(false),
+        )
+        return text
+      },
+    )
 
     const start = async () => {
       setState('starting')
       await transcribe()
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
       const context = new AudioContext({ sampleRate: 16_000 })
+      const vad = new Worker(new URL('./vad.worker.ts', import.meta.url), { type: 'module' })
       release = () => {
+        vad.terminate()
         stream.getTracks().forEach((t) => t.stop())
         void context.close()
       }
+      await new Promise<void>((ready, failed) => {
+        vad.onerror = (e) => failed(new Error(e.message))
+        vad.onmessage = ({ data }: MessageEvent<VadReply>) => {
+          if (data.type === 'ready') ready()
+          else if (data.type === 'error') failed(new Error(data.message))
+          else if (!busy) segmenter.push(data.frame, data.speech)
+        }
+      })
       await context.audioWorklet.addModule('/mic.js')
       if (!alive) return release()
       const node = new AudioWorkletNode(context, 'mic', { numberOfOutputs: 0 })
+      let deaf = false
       // Enquanto responde não ouve, para não responder a si própria.
-      node.port.onmessage = ({ data }) => (busy ? segmenter.reset() : segmenter.push(data))
+      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+        if (busy) {
+          if (!deaf) vad.postMessage({ reset: true })
+          deaf = true
+          return segmenter.reset()
+        }
+        deaf = false
+        vad.postMessage({ frame: data }, [data.buffer])
+      }
       context.createMediaStreamSource(stream).connect(node)
       setState('listening')
     }

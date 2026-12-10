@@ -198,6 +198,12 @@ function ProviderCard({ provider, models, onPatch, onModels, onKey, onRemove, on
             </>
           )}
 
+          {!models.length && (
+            <small className="hint">
+              Ainda não há modelos, por isso não aparece nada nas conversas. Usa «Procurar modelos», escolhe um e carrega em
+              «Adicionar».
+            </small>
+          )}
           {models.map((m) => (
             <div key={m.id} className="row model">
               <label className="check">

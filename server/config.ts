@@ -28,6 +28,17 @@ const model = (providerId: string, id: string, label: string, efforts: readonly 
   enabled: true,
 })
 
+/** Modelos que se acrescentam sozinhos quando se guarda a chave de um fornecedor ainda vazio. */
+const SUGGESTED: Record<string, Model[]> = {
+  nvidia: [model('nvidia', 'nvidia/nemotron-3-ultra-550b-a55b', 'Nemotron 3 Ultra', ['low', 'medium', 'high'])],
+}
+
+export function addSuggestedModels(providerId: string) {
+  const settings = getSettings()
+  if (settings.models.some((m) => m.providerId === providerId) || !SUGGESTED[providerId]) return
+  saveSettings({ ...settings, models: [...settings.models, ...SUGGESTED[providerId]] })
+}
+
 /** Modelos que o Codex CLI desta conta anuncia (cache local do próprio CLI). */
 function codexModels(): Model[] {
   try {
