@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createSegmenter } from './segmenter.ts'
-import { hasPortugueseVoice, speak, spokenPart, stopSpeaking } from './speech.ts'
+import { speak, spokenPart, stopSpeaking } from './speech.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
 import { isDismissal, matchWake } from './wake.ts'
 
@@ -61,7 +61,7 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
       setState('thinking')
       const reply = await latest.current.ask(command)
       if (!alive) return
-      if (reply && hasPortugueseVoice()) {
+      if (reply) {
         setState('speaking')
         await new Promise<void>((done) => speak(spokenPart(reply), done))
       }

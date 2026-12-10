@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { split } from '../server/tts.ts'
 import { createSegmenter } from '../src/segmenter.ts'
 import { isDismissal, matchWake } from '../src/wake.ts'
 
@@ -28,4 +29,11 @@ test('corta uma frase depois do silêncio e ignora estalidos', () => {
   feed(1, 0.001)
   assert.equal(phrases.length, 1)
   assert.ok(phrases[0] > 2 && phrases[0] < 3, String(phrases[0]))
+})
+
+test('parte o texto a ler em pedaços curtos, sem perder nada', () => {
+  const parts = split('Uma frase. '.repeat(60) + '\nFim')
+  assert.ok(parts.length > 1 && parts.every((p) => p.length <= 220))
+  assert.equal(parts.join(' ').match(/frase/g)?.length, 60)
+  assert.ok(parts.at(-1)!.endsWith('Fim'))
 })

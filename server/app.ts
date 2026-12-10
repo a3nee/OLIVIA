@@ -9,6 +9,7 @@ import { getSettings, saveSettings, setKey } from './config.ts'
 import { conversations, messages, projects } from './db.ts'
 import { createProjectFolder, exportConversation, listNotes, projectFolder, saveNote } from './memory.ts'
 import { pxpipeStatus } from './pxpipe.ts'
+import { synthesize } from './tts.ts'
 import { findCli } from './providers/process.ts'
 import { listRemoteModels } from './providers/openai.ts'
 
@@ -97,6 +98,14 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
 
   if (resource === 'state' && method === 'GET') {
     return json(res, { settings: getSettings(), projects: projects.list(), conversations: conversations.list() })
+  }
+
+  if (resource === 'speak' && method === 'POST') {
+    const text = str((await body(req)).text).trim().slice(0, 5000)
+    if (!text) throw new HttpError(400, 'Nada para ler')
+    const audio = await synthesize(text)
+    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': audio.length })
+    return res.end(audio)
   }
 
   if (resource === 'search' && method === 'POST') {

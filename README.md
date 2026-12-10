@@ -29,7 +29,7 @@ git push --follow-tags # o GitHub Actions compila e publica a release
 - **Auto** (por omissão): um modelo pequeno lê o pedido e escolhe quem responde e com que qualidade. Podes sempre escolher à mão.
 - Atalhos: Ctrl+N nova conversa, Ctrl+K procurar, Ctrl+B barra lateral, Esc parar.
 - O botão no topo de uma conversa guarda-a como nota no Obsidian.
-- **Modo de voz** (botão das barras no rodapé): diz «Olivia, …» e ela responde no chat e em voz alta. Depois de responder ouve mais 8 segundos sem precisar do nome. Precisa de uma voz portuguesa do Windows para falar.
+- **Modo de voz** (botão das barras no rodapé): diz «Olivia, …» e ela responde no chat e em voz alta. Depois de responder ouve mais 8 segundos sem precisar do nome. Fala com a voz Raquel (pt-PT) do serviço gratuito do Edge: precisa de internet e o texto lido é enviado à Microsoft.
 - **Falar:** o microfone grava e o Whisper transcreve neste PC (o áudio não sai do computador). Na primeira vez descarrega o modelo, cerca de 600 MB.
 - **Anexos:** o clipe permite carregar ficheiros ou uma pasta; imagens também podem ser coladas (Ctrl+V) ou arrastadas.
 - **Projetos:** basta o nome; a pasta é criada em `Other Projects/OLIVIA/` na vault.

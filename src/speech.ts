@@ -1,23 +1,67 @@
-/** Lê um texto em voz alta com as vozes do Windows, de preferência pt-PT. */
+/**
+ * Lê texto em voz alta com a Raquel (pt-PT). Sem internet usa uma voz portuguesa
+ * do Windows, se houver.
+ */
+let stop: (() => void) | undefined
+
 export function speak(markdown: string, onEnd: () => void) {
+  stopSpeaking()
   const text = markdown
     .replace(/```[\s\S]*?```/g, ' (código omitido) ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[*_#`>|]/g, '')
-  const utterance = new SpeechSynthesisUtterance(text)
-  const voices = speechSynthesis.getVoices()
-  utterance.lang = 'pt-PT'
-  utterance.voice = voices.find((v) => v.lang === 'pt-PT') ?? voices.find((v) => v.lang.startsWith('pt')) ?? null
-  utterance.onend = onEnd
-  utterance.onerror = onEnd
-  speechSynthesis.cancel()
-  speechSynthesis.speak(utterance)
+
+  const abort = new AbortController()
+  let audio: HTMLAudioElement | undefined
+  let url = ''
+  let done = false
+  const finish = () => {
+    if (done) return
+    done = true
+    abort.abort()
+    audio?.pause()
+    if (url) URL.revokeObjectURL(url)
+    speechSynthesis.cancel()
+    onEnd()
+  }
+  stop = finish
+
+  const withWindows = () => {
+    const voices = speechSynthesis.getVoices()
+    const voice = voices.find((v) => v.lang === 'pt-PT') ?? voices.find((v) => v.lang.startsWith('pt'))
+    if (!voice) return finish()
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.voice = voice
+    utterance.lang = voice.lang
+    utterance.onend = finish
+    utterance.onerror = finish
+    speechSynthesis.speak(utterance)
+  }
+
+  const withRaquel = async () => {
+    const res = await fetch('/api/speak', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+      signal: abort.signal,
+    })
+    if (!res.ok) throw new Error(`Voz: erro ${res.status}`)
+    url = URL.createObjectURL(await res.blob())
+    if (done) return URL.revokeObjectURL(url)
+    audio = new Audio(url)
+    audio.onended = finish
+    audio.onerror = finish
+    await audio.play()
+  }
+
+  withRaquel().catch((e) => {
+    if (done) return
+    console.warn(e)
+    withWindows()
+  })
 }
 
-export const stopSpeaking = () => speechSynthesis.cancel()
-
-/** Se o Windows tem alguma voz em português (as vozes chegam depois do arranque). */
-export const hasPortugueseVoice = () => speechSynthesis.getVoices().some((v) => v.lang.startsWith('pt'))
+export const stopSpeaking = () => stop?.()
 
 /** Resposta curta para ler em voz alta; o resto fica no ecrã. */
 export function spokenPart(text: string, max = 600) {

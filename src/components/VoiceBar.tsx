@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import { hasPortugueseVoice } from '../speech.ts'
 import type { useVoiceMode, VoiceState } from '../voice.ts'
 
 const LABELS: Record<VoiceState, string> = {
@@ -33,12 +32,6 @@ export function VoiceBar({ voice }: { voice: ReturnType<typeof useVoiceMode> }) 
         <button onClick={voice.toggle}>Desligar</button>
       </div>
       {voice.heard && <small>Ouvi: «{voice.heard}»</small>}
-      {!hasPortugueseVoice() && (
-        <small>
-          O Windows não tem voz em português, por isso respondo só por escrito. Adiciona-a em Definições do Windows → Hora e
-          idioma → Voz → Adicionar vozes.
-        </small>
-      )}
     </div>
   )
 }
