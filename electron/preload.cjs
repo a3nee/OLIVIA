@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('olivia', {
+  show: () => ipcRenderer.invoke('show-window'),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   update: {
     status: () => ipcRenderer.invoke('update-status'),

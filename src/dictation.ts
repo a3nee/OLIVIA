@@ -1,9 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Reply } from './dictation.worker.ts'
-
-// Um só para toda a app: o modelo fica carregado entre conversas.
-let worker: Worker | undefined
-const getWorker = () => (worker ??= new Worker(new URL('./dictation.worker.ts', import.meta.url), { type: 'module' }))
+import { onModelProgress, transcribe } from './transcribe.ts'
 
 async function toSamples(blob: Blob): Promise<Float32Array> {
   // O Whisper espera 16 kHz; o contexto converte ao descodificar.
@@ -25,17 +21,7 @@ export function useDictation(onText: (text: string) => void, onError: (message: 
   const discard = useRef(false)
   const starting = useRef(false)
 
-  const listen = () => {
-    getWorker().onmessage = ({ data }: MessageEvent<Reply>) => {
-      if (data.type === 'progress') return setPercent(data.percent < 100 ? data.percent : null)
-      setPercent(null)
-      if (data.type === 'ready') return
-      setState('idle')
-      if (data.type === 'error') onError(`Não consegui transcrever: ${data.message}`)
-      else if (data.text) onText(data.text)
-      else onError('Não percebi nada. Tenta outra vez.')
-    }
-  }
+  useEffect(() => onModelProgress(setPercent), [])
 
   const start = async () => {
     if (starting.current || state !== 'idle') return
@@ -57,8 +43,17 @@ export function useDictation(onText: (text: string) => void, onError: (message: 
             setState('idle')
             return onError('Não ouvi nada. Confirma o microfone.')
           }
-          listen()
-          getWorker().postMessage({ audio }, [audio.buffer])
+          transcribe(audio).then(
+            (text) => {
+              setState('idle')
+              if (text) onText(text)
+              else onError('Não percebi nada. Tenta outra vez.')
+            },
+            (e) => {
+              setState('idle')
+              onError(`Não consegui transcrever: ${e.message}`)
+            },
+          )
         } catch {
           setState('idle')
           onError('Não consegui ler a gravação.')
@@ -68,8 +63,8 @@ export function useDictation(onText: (text: string) => void, onError: (message: 
       discard.current = false
       media.start()
       setState('recording')
-      listen()
-      getWorker().postMessage({})
+      // Adianta o carregamento enquanto a pessoa fala; um erro aparece na transcrição.
+      transcribe().catch(() => {})
     } catch {
       onError('Não consegui usar o microfone. Confirma que está ligado e autorizado nas definições do Windows.')
     } finally {

@@ -4,6 +4,7 @@ declare global {
   interface Window {
     /** Só existe na app de PC (electron/preload.cjs). */
     olivia?: {
+      show: () => Promise<void>
       pickFolder: () => Promise<string | null>
       update: {
         status: () => Promise<UpdateStatus>

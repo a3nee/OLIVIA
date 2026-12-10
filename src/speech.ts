@@ -15,3 +15,14 @@ export function speak(markdown: string, onEnd: () => void) {
 }
 
 export const stopSpeaking = () => speechSynthesis.cancel()
+
+/** Se o Windows tem alguma voz em português (as vozes chegam depois do arranque). */
+export const hasPortugueseVoice = () => speechSynthesis.getVoices().some((v) => v.lang.startsWith('pt'))
+
+/** Resposta curta para ler em voz alta; o resto fica no ecrã. */
+export function spokenPart(text: string, max = 600) {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max)
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('\n'))
+  return `${cut.slice(0, end > max / 3 ? end + 1 : max)} O resto está no ecrã.`
+}

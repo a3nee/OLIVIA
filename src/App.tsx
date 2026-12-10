@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AUTO, type AppState, type Conversation, type Effort, type Project, type Settings } from '../shared/types.ts'
 import { api } from './api.ts'
-import { Chat } from './components/Chat.tsx'
+import { Chat, type Spoken } from './components/Chat.tsx'
 import { Icon } from './components/Icon.tsx'
 import { MemoryPanel } from './components/MemoryPanel.tsx'
 import { ProjectEditor } from './components/ProjectEditor.tsx'
 import { SettingsPanel } from './components/SettingsPanel.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
+import { VoiceBar } from './components/VoiceBar.tsx'
+import { useVoiceMode } from './voice.ts'
 
 export type View = { kind: 'chat'; id: string | null } | { kind: 'settings' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
 
@@ -29,6 +31,16 @@ export function App() {
   const [error, setError] = useState('')
   // Em ecrãs estreitos a barra lateral começa fechada.
   const [sidebar, setSidebar] = useState(() => window.innerWidth > 760)
+
+  const [spoken, setSpoken] = useState<Spoken | null>(null)
+  // Um pedido por voz segue pelo chat aberto; noutro ecrã começa uma conversa.
+  const ask = useCallback((text: string) => {
+    return new Promise<string | null>((reply) => {
+      setView((v) => (v.kind === 'chat' ? v : { kind: 'chat', id: null }))
+      setSpoken({ text, reply })
+    })
+  }, [])
+  const voice = useVoiceMode(ask, setError)
 
   const reload = useCallback(() => api<AppState>('state').then(setState, (e) => setError(e.message)), [])
   useEffect(() => void reload(), [reload])
@@ -88,6 +100,8 @@ export function App() {
         state={state}
         view={view}
         onOpen={go}
+        voiceOn={voice.enabled}
+        onVoice={voice.toggle}
         onNewChat={newChat}
         onRename={(c, title) => run(api(`conversations/${c.id}`, 'PATCH', { title }))}
         onPin={(c) => run(api(`conversations/${c.id}`, 'PATCH', { pinned: !c.pinned }))}
@@ -107,6 +121,7 @@ export function App() {
         )}
         {view.kind === 'chat' && (
           <Chat
+            spoken={spoken}
             conversationId={view.id}
             state={state}
             draft={draft}
@@ -150,6 +165,7 @@ export function App() {
             }}
           />
         )}
+        <VoiceBar voice={voice} />
       </main>
       {/* Fica depois das zonas de arrastar a janela, senão elas engolem o clique. */}
       <button className="ghost menu-toggle" onClick={() => setSidebar(!sidebar)} aria-label="Barra lateral" title="Ctrl+B">

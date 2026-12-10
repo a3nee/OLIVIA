@@ -51,6 +51,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // O modo de voz continua a ouvir com a janela escondida.
+      backgroundThrottling: false,
     },
   })
   window.once('ready-to-show', () => {
@@ -98,6 +100,10 @@ function createTray() {
   )
   tray.on('click', showWindow)
 }
+
+ipcMain.handle('show-window', (event) => {
+  if (new URL(event.senderFrame!.url).origin === origin) showWindow()
+})
 
 ipcMain.handle('pick-folder', async (event) => {
   if (new URL(event.senderFrame!.url).origin !== origin) return null

@@ -180,6 +180,13 @@ input[type=checkbox]:checked::after { background: #000; transform: translateX(13
 }
 
 .composer { position: relative; }
+.voicebar { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 20; width: max-content; max-width: min(560px, calc(100% - 24px)); padding: 8px 12px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; font-size: 13px; }
+.voicebar > div { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.voicebar button { padding: 2px 10px; }
+.voicebar small { display: block; margin-top: 4px; font-size: 11px; color: var(--faint); text-align: center; }
+.voicebar .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--faint); }
+.voicebar.listening .dot, .voicebar.awake .dot { background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+main { position: relative; }
 .voice { padding: 0 6px 8px; font-size: 12px; color: var(--faint); }
 .mic.recording { color: #fff; background: var(--hover); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .45; } }

@@ -8,7 +8,15 @@ import { Dropdown } from './Dropdown.tsx'
 import { Icon } from './Icon.tsx'
 import { Markdown } from './Markdown.tsx'
 
+/** Pedido feito por voz: o Chat envia-o e devolve a resposta (null se falhar). */
+export interface Spoken {
+  text: string
+  reply: (answer: string | null) => void
+  taken?: boolean
+}
+
 interface Props {
+  spoken: Spoken | null
   conversationId: string | null
   state: AppState
   draft: Draft
@@ -87,8 +95,12 @@ export function Chat(props: Props) {
     }
   }
 
-  const send = async (content: string, attachments: Attachment[], replaceFrom?: string, once?: string) => {
-    if (!modelId || !enabled.length) return props.onError('Ativa pelo menos um modelo nas definições.')
+  const send = async (content: string, attachments: Attachment[], replaceFrom?: string, once?: string, voice?: boolean) => {
+    let answer: string | null = null
+    if (!modelId || !enabled.length) {
+      props.onError('Ativa pelo menos um modelo nas definições.')
+      return answer
+    }
     props.onError('')
     follow.current = true
     let id = conversationId
@@ -100,12 +112,12 @@ export function Chat(props: Props) {
         props.onConversation(created)
         props.onCreated(id)
       }
-      if (running.has(id)) return
+      if (running.has(id)) return answer
       const entry: Live = { text: '', activity: [], abort: new AbortController() }
       running.set(id, entry)
       if (replaceFrom) setMessages((list) => list.slice(0, list.findIndex((m) => m.id === replaceFrom)))
       notify()
-      await stream(`conversations/${id}/send`, { content, attachments, replaceFrom, modelId: once }, entry.abort.signal, (event) => {
+      await stream(`conversations/${id}/send`, { content, attachments, replaceFrom, modelId: once, voice }, entry.abort.signal, (event) => {
         if (event.type === 'delta') entry.text += event.text
         if (event.type === 'activity') entry.activity.push(event.text)
         if (event.type === 'route') entry.route = event.label
@@ -114,6 +126,7 @@ export function Chat(props: Props) {
         }
         if (event.type === 'done') {
           running.delete(id!)
+          answer = event.message.content || null
           // Avisa quando a resposta chega e a app não está à frente.
           if (window.olivia && !document.hasFocus()) {
             new Notification('OLIVIA', { body: event.message.content.slice(0, 140) || event.message.error, silent: true })
@@ -134,7 +147,15 @@ export function Chat(props: Props) {
         if (aborted) setTimeout(() => current.current === id && load(id!), 600)
       }
     }
+    return answer
   }
+
+  useEffect(() => {
+    const spoken = props.spoken
+    if (!spoken || spoken.taken) return
+    spoken.taken = true
+    void send(spoken.text, [], undefined, undefined, true).then(spoken.reply)
+  }, [props.spoken])
 
   const regenerate = (once?: string) => {
     const last = [...messages].reverse().find((m) => m.role === 'user')

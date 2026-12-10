@@ -206,7 +206,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
         if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
         if (!res.destroyed) res.write(`data: ${JSON.stringify(event)}\n\n`)
       }
-      const options = { replaceFrom: str(input.replaceFrom) || undefined, modelId: str(input.modelId) || undefined }
+      const options = { replaceFrom: str(input.replaceFrom) || undefined, modelId: str(input.modelId) || undefined, voice: input.voice === true }
       await send(current, { content, attachments, ...options }, emit, abort.signal)
       return res.end()
     }

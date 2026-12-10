@@ -8,6 +8,8 @@ import { UpdateButton, UpdateNotice } from './Update.tsx'
 interface Props {
   state: AppState
   view: View
+  voiceOn: boolean
+  onVoice: () => void
   onOpen: (view: View) => void
   onNewChat: (projectId?: string | null) => void
   onRename: (c: Conversation, title: string) => void
@@ -31,7 +33,7 @@ function groupByDate(list: Conversation[]): [string, Conversation[]][] {
     .filter(([, items]) => items.length)
 }
 
-export function Sidebar({ state, view, onOpen, onNewChat, onRename, onPin, onDelete }: Props) {
+export function Sidebar({ state, view, voiceOn, onVoice, onOpen, onNewChat, onRename, onPin, onDelete }: Props) {
   const [search, setSearch] = useState('')
   const [renaming, setRenaming] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -153,6 +155,15 @@ export function Sidebar({ state, view, onOpen, onNewChat, onRename, onPin, onDel
 
       <UpdateNotice />
       <nav className="foot">
+        <button
+          className={voiceOn ? 'active' : ''}
+          onClick={onVoice}
+          aria-pressed={voiceOn}
+          title={voiceOn ? 'Desligar o modo de voz' : 'Modo de voz: diz «Olivia, …»'}
+          aria-label="Modo de voz"
+        >
+          <Icon name="voice" />
+        </button>
         <button
           className={view.kind === 'memory' ? 'active' : ''}
           onClick={() => onOpen({ kind: 'memory' })}

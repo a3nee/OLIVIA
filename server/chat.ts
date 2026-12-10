@@ -40,9 +40,10 @@ const recentImages = (history: Message[]) =>
     .flatMap((m) => m.attachments.flatMap((a) => (a.image ? [a.image] : [])))
     .slice(-6)
 
-function systemPrompt(project: Project | undefined, userInstructions: string, memory: string, autoMemory: boolean) {
+function systemPrompt(project: Project | undefined, userInstructions: string, memory: string, autoMemory: boolean, voice?: boolean) {
   return [
     'És um assistente pessoal numa aplicação de chat. Formata as respostas em Markdown.',
+    voice && 'Este pedido foi feito por voz e a resposta vai ser lida em voz alta: responde de forma curta e natural, em português de Portugal, sem tabelas nem listas.',
     `Data atual: ${new Date().toLocaleDateString('pt-PT', { dateStyle: 'full' })}.`,
     userInstructions && `Instruções do utilizador:\n${userInstructions}`,
     project && `Projeto atual: ${project.name}\n${project.instructions}`,
@@ -60,6 +61,8 @@ export interface SendInput {
   replaceFrom?: string
   /** Responder só desta vez com outro modelo. */
   modelId?: string
+  /** Pedido feito em voz: a resposta vai ser lida em voz alta. */
+  voice?: boolean
 }
 
 export async function send(
@@ -151,7 +154,7 @@ export async function send(
         provider,
         model: model.model,
         effort,
-        system: systemPrompt(project, settings.userInstructions, memory, autoMemory),
+        system: systemPrompt(project, settings.userInstructions, memory, autoMemory, input.voice),
         turns,
         mode,
         web: conversation.web,

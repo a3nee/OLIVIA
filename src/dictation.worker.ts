@@ -10,9 +10,9 @@ env.backends.onnx.wasm!.wasmPaths = { mjs, wasm }
 
 export type Reply =
   | { type: 'progress'; percent: number }
-  | { type: 'ready' }
-  | { type: 'text'; text: string }
-  | { type: 'error'; message: string }
+  | { type: 'ready'; id: number }
+  | { type: 'text'; id: number; text: string }
+  | { type: 'error'; id: number; message: string }
 
 const reply = (message: Reply) => postMessage(message)
 const files = new Map<string, [number, number]>()
@@ -44,22 +44,22 @@ async function create() {
 }
 
 /** Sem áudio só carrega o modelo, para adiantar enquanto a pessoa fala. */
-onmessage = async ({ data }: MessageEvent<{ audio?: Float32Array }>) => {
+onmessage = async ({ data }: MessageEvent<{ id: number; audio?: Float32Array }>) => {
   try {
     loading ??= create()
     const transcribe = await loading.catch((e) => {
       loading = undefined
       throw e
     })
-    if (!data.audio) return reply({ type: 'ready' })
+    if (!data.audio) return reply({ type: 'ready', id: data.id })
     const result = await transcribe(data.audio, {
       language: 'portuguese',
       task: 'transcribe',
       chunk_length_s: 30,
       stride_length_s: 5,
     })
-    reply({ type: 'text', text: [result].flat().map((r) => r.text).join(' ').trim() })
+    reply({ type: 'text', id: data.id, text: [result].flat().map((r) => r.text).join(' ').trim() })
   } catch (e) {
-    reply({ type: 'error', message: e instanceof Error ? e.message : String(e) })
+    reply({ type: 'error', id: data.id, message: e instanceof Error ? e.message : String(e) })
   }
 }
