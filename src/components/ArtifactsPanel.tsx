@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Artifact } from '../../shared/types.ts'
 import { api } from '../api.ts'
+import { Zoomable } from './Lightbox.tsx'
 
 const FILTERS = [
   { id: '', label: 'Todos' },
@@ -26,7 +27,7 @@ function download(a: Artifact) {
 function Preview({ artifact: a }: { artifact: Artifact }) {
   const [scripts, setScripts] = useState(false)
   const [source, setSource] = useState(false)
-  if (a.kind === 'imagem') return <img src={a.content} alt={a.title} />
+  if (a.kind === 'imagem') return <Zoomable src={a.content} alt={a.title} />
   if (a.language === 'svg' && !source)
     return (
       <>

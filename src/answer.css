@@ -52,3 +52,16 @@
 article { margin-bottom: 34px; }
 .bubble { font-size: 15px; line-height: 1.6; }
 .answer img { display: block; max-width: min(100%, 520px); max-height: 520px; border-radius: 12px; border: 1px solid var(--line); }
+
+.zoomable { display: block; padding: 0; border: 0; background: none; max-width: 100%; cursor: zoom-in; }
+.zoomable:hover { background: none; }
+.lightbox { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgb(0 0 0 / .92); color: #fff; -webkit-app-region: no-drag; }
+.lightbox[open] { display: flex; flex-direction: column; }
+.lightbox .stage { flex: 1; min-height: 0; display: flex; overflow: auto; padding: 56px 24px 12px; }
+.lightbox .stage img { margin: auto; max-width: 100%; max-height: 100%; border-radius: 8px; cursor: zoom-in; user-select: none; }
+.lightbox .stage img.zoomed { cursor: grab; flex: none; }
+.lightbox .tools { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 12px; }
+.lightbox .tools span { min-width: 52px; text-align: center; font-size: 13px; }
+.lightbox .tools :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; height: 36px; padding: 0 12px; border: 1px solid rgb(255 255 255 / .25); border-radius: 8px; background: none; color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
+.lightbox .tools :is(button, a):hover:not(:disabled) { background: rgb(255 255 255 / .14); }
+.lightbox .tools button:disabled { opacity: .4; cursor: default; }

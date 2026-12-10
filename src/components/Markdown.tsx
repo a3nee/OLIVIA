@@ -2,6 +2,7 @@ import { memo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
+import { Zoomable } from './Lightbox.tsx'
 import { Questions } from './Questions.tsx'
 
 function CodeBlock(props: React.ComponentProps<'pre'>) {
@@ -53,9 +54,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
         img: ({ src, alt }) =>
           // As geradas pela própria app podem aparecer.
           typeof src === 'string' && /^\/api\/images\/[\w-]+\.jpg$/.test(src) ? (
-            <a href={src} download={src.split('/').pop()} title="Guardar imagem">
-              <img src={src} alt={alt} />
-            </a>
+            <Zoomable src={src} alt={alt ?? ''} />
           ) : (
           <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer noopener">
             🖼 {alt || String(src)}
