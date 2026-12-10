@@ -2,8 +2,12 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
 import './styles.css'
 import './answer.css'
+import './settings.css'
+import { startTheme } from './theme.ts'
 
 // Na app de PC a barra da janela é desenhada pela própria interface.
 if (window.olivia) document.documentElement.classList.add('desktop')
+
+startTheme()
 
 createRoot(document.getElementById('root')!).render(<App />)

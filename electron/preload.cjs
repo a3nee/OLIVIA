@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('olivia', {
   show: () => ipcRenderer.invoke('show-window'),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   voiceState: (state) => ipcRenderer.send('voice-state', state),
+  theme: (light) => ipcRenderer.send('theme', light),
   onListen: (listener) => {
     const handler = () => listener()
     ipcRenderer.on('listen', handler)

@@ -1,10 +1,10 @@
 /* Como se lê uma resposta: hierarquia clara, ar entre blocos e nada de cores. */
-.answer { font-size: 15px; line-height: 1.72; color: #e4e4e4; }
+.answer { font-size: 15px; line-height: 1.72; color: var(--body); }
 .answer > *:first-child { margin-top: 0; }
 .answer > *:last-child { margin-bottom: 0; }
 .answer p { margin: 0 0 14px; }
-.answer strong { color: #fff; font-weight: 600; }
-.answer h1, .answer h2, .answer h3, .answer h4 { color: #fff; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; margin: 26px 0 10px; }
+.answer strong { color: var(--strong); font-weight: 600; }
+.answer h1, .answer h2, .answer h3, .answer h4 { color: var(--strong); font-weight: 600; line-height: 1.35; letter-spacing: -.01em; margin: 26px 0 10px; }
 .answer h1 { font-size: 22px; }
 .answer h2 { font-size: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
 .answer h2:first-child { padding-top: 0; border-top: 0; }
@@ -20,18 +20,18 @@
 .answer ul.contains-task-list { list-style: none; padding-left: 2px; }
 .answer li.task-list-item input { margin-right: 8px; vertical-align: -3px; }
 
-.answer a { color: #fff; text-decoration-color: #555; text-underline-offset: 3px; }
-.answer a:hover { text-decoration-color: #fff; }
+.answer a { color: var(--strong); text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.answer a:hover { text-decoration-color: var(--strong); }
 
 /* Destaque: a conclusão, a recomendação ou o aviso. */
-.answer blockquote { margin: 4px 0 16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid #fff; border-radius: 10px; color: #ddd; }
+.answer blockquote { margin: 4px 0 16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; color: var(--body); }
 .answer blockquote > :last-child { margin-bottom: 0; }
 
 .answer .table { margin: 4px 0 16px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
 .answer table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
 .answer th, .answer td { padding: 9px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
-.answer th { background: var(--raised); color: #fff; font-weight: 600; white-space: nowrap; }
-.answer tbody tr:nth-child(even) { background: #070707; }
+.answer th { background: var(--raised); color: var(--strong); font-weight: 600; white-space: nowrap; }
+.answer tbody tr:nth-child(even) { background: var(--stripe); }
 .answer tbody tr:last-child td { border-bottom: 0; }
 
 .answer :not(pre) > code { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font: .86em 'Cascadia Code', Consolas, monospace; }

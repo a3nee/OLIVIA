@@ -7,6 +7,8 @@ interface Props {
   settings: Settings
   save: (next: Settings) => Promise<void>
   onError: (message: string) => void
+  /** Que parte mostrar. */
+  section: 'arranque' | 'assistente' | 'contas'
 }
 
 const DAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -19,7 +21,7 @@ const MORNING = {
   days: [1, 2, 3, 4, 5],
 }
 
-export function AssistantCard({ settings, save, onError }: Props) {
+export function AssistantCard({ settings, save, onError, section }: Props) {
   const [state, setState] = useState<AssistantState | null>(null)
   const [secret, setSecret] = useState('')
   const { assistant } = settings
@@ -59,6 +61,8 @@ export function AssistantCard({ settings, save, onError }: Props) {
   if (!state) return null
   return (
     <>
+      {section === 'arranque' && (
+        <>
       <h3>Arranque</h3>
       <section className="card">
         <label className="check">
@@ -66,7 +70,10 @@ export function AssistantCard({ settings, save, onError }: Props) {
           Arrancar com o Windows, escondida junto ao relógio
         </label>
       </section>
-
+        </>
+      )}
+      {section === 'assistente' && (
+        <>
       <h3>Lembretes</h3>
       <section className="card">
         <small className="hint">Também podes pedir: «Olivia, lembra-me às seis de ligar ao João».</small>
@@ -159,6 +166,44 @@ export function AssistantCard({ settings, save, onError }: Props) {
         </form>
       </section>
 
+      <h3>Computador e documentos</h3>
+      <section className="card">
+        <label className="check">
+          <input type="checkbox" checked={assistant.pcControl} onChange={(e) => patch({ pcControl: e.target.checked })} />
+          Pode abrir aplicações e páginas, mexer no som e bloquear o computador
+        </label>
+        <div className="row">
+          <span className="path">{assistant.documentsFolder || 'Nenhuma pasta de documentos'}</span>
+          <FolderButton onPick={(documentsFolder) => patch({ documentsFolder })} />
+          {assistant.documentsFolder && (
+            <button className="link" onClick={() => patch({ documentsFolder: '' })}>
+              remover
+            </button>
+          )}
+        </div>
+        <small className="hint">«O que diz o contrato sobre o prazo?» A OLIVIA procura em PDF, Word e texto dessa pasta.</small>
+      </section>
+
+      <h3>Telemóvel</h3>
+      <section className="card">
+        <label className="check">
+          <input type="checkbox" checked={assistant.phone} onChange={(e) => patch({ phone: e.target.checked })} />
+          Falar com a OLIVIA pelo telemóvel
+        </label>
+        <small className="hint">
+          Só conversa e lembretes, sem acesso ao computador nem às contas. A ligação não é cifrada: usa só na tua rede de casa, ou fora
+          dela através do Tailscale. O endereço tem um código, não o partilhes. O Windows pode pedir para autorizar na firewall.
+        </small>
+        {state.phoneLinks.map((link) => (
+          <code key={link} className="path">
+            {link}
+          </code>
+        ))}
+      </section>
+        </>
+      )}
+      {section === 'contas' && (
+        <>
       <h3>E-mail e calendário</h3>
       <section className="card">
         {state.googleConnected ? (
@@ -206,41 +251,8 @@ export function AssistantCard({ settings, save, onError }: Props) {
         </label>
         <small className="hint">Os e-mails que pedires para ver são enviados ao modelo escolhido. Enviar pede sempre confirmação.</small>
       </section>
-
-      <h3>Computador e documentos</h3>
-      <section className="card">
-        <label className="check">
-          <input type="checkbox" checked={assistant.pcControl} onChange={(e) => patch({ pcControl: e.target.checked })} />
-          Pode abrir aplicações e páginas, mexer no som e bloquear o computador
-        </label>
-        <div className="row">
-          <span className="path">{assistant.documentsFolder || 'Nenhuma pasta de documentos'}</span>
-          <FolderButton onPick={(documentsFolder) => patch({ documentsFolder })} />
-          {assistant.documentsFolder && (
-            <button className="link" onClick={() => patch({ documentsFolder: '' })}>
-              remover
-            </button>
-          )}
-        </div>
-        <small className="hint">«O que diz o contrato sobre o prazo?» A OLIVIA procura em PDF, Word e texto dessa pasta.</small>
-      </section>
-
-      <h3>Telemóvel</h3>
-      <section className="card">
-        <label className="check">
-          <input type="checkbox" checked={assistant.phone} onChange={(e) => patch({ phone: e.target.checked })} />
-          Falar com a OLIVIA pelo telemóvel
-        </label>
-        <small className="hint">
-          Só conversa e lembretes, sem acesso ao computador nem às contas. A ligação não é cifrada: usa só na tua rede de casa, ou fora
-          dela através do Tailscale. O endereço tem um código, não o partilhes. O Windows pode pedir para autorizar na firewall.
-        </small>
-        {state.phoneLinks.map((link) => (
-          <code key={link} className="path">
-            {link}
-          </code>
-        ))}
-      </section>
+        </>
+      )}
     </>
   )
 }

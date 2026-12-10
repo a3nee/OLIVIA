@@ -88,6 +88,13 @@ function updateMini() {
   mini.showInactive()
 }
 
+ipcMain.on('theme', (event, light) => {
+  if (new URL(event.senderFrame!.url).origin !== origin || !window) return
+  const color = light === true ? '#ffffff' : '#000000'
+  window.setBackgroundColor(color)
+  window.setTitleBarOverlay({ color, symbolColor: light === true ? '#000000' : '#ffffff', height: 47 })
+})
+
 ipcMain.on('voice-state', (event, state) => {
   if (new URL(event.senderFrame!.url).origin !== origin) return
   voiceState = String(state)

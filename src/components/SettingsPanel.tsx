@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { EFFORTS, type Model, type Provider, type Settings } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { AssistantCard } from './AssistantCard.tsx'
@@ -6,7 +6,58 @@ import { CommandsCard } from './CommandsCard.tsx'
 import { FolderButton } from './FolderButton.tsx'
 import { PxpipeCard } from './PxpipeCard.tsx'
 import { UpdateCard } from './Update.tsx'
+import { getTheme, setTheme, type Theme } from '../theme.ts'
+import { Icon, type IconName } from './Icon.tsx'
 import { VoiceCard } from './VoiceCard.tsx'
+
+const TABS = [
+  { id: 'geral', label: 'Geral', icon: 'settings', about: 'Aspeto, arranque, atualizações e atalhos.' },
+  { id: 'modelos', label: 'Modelos', icon: 'brain', about: 'Que modelos a OLIVIA pode usar.' },
+  { id: 'voz', label: 'Voz', icon: 'voice', about: 'Como a OLIVIA fala contigo.' },
+  { id: 'assistente', label: 'Assistente', icon: 'check', about: 'Lembretes, rotinas, vigias, computador e telemóvel.' },
+  { id: 'contas', label: 'Contas', icon: 'globe', about: 'E-mail e calendário.' },
+  { id: 'memoria', label: 'Memória', icon: 'file', about: 'O que os modelos sabem sobre ti e os teus pedidos guardados.' },
+] as const satisfies readonly { id: string; label: string; icon: IconName; about: string }[]
+
+const THEMES: { id: Theme; label: string }[] = [
+  { id: 'claro', label: 'Claro' },
+  { id: 'escuro', label: 'Escuro' },
+  { id: 'sistema', label: 'Como o Windows' },
+]
+
+function Appearance() {
+  const [current, setCurrent] = useState(getTheme)
+  return (
+    <>
+      <h3>Aparência</h3>
+      <div className="themes">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            aria-pressed={current === t.id}
+            onClick={() => {
+              setTheme(t.id)
+              setCurrent(t.id)
+            }}
+          >
+            <i className={t.id} />
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+const SHORTCUTS = [
+  ['Ctrl+N', 'Nova conversa'],
+  ['Ctrl+K', 'Procurar'],
+  ['Ctrl+B', 'Barra lateral'],
+  ['Ctrl+,', 'Definições'],
+  ['Esc', 'Parar a resposta'],
+  ['Ctrl+Alt+O', 'Mostrar ou esconder a OLIVIA'],
+  ['Ctrl+Alt+J', 'Falar sem dizer «Olivia»'],
+]
 
 interface Props {
   settings: Settings
@@ -15,6 +66,8 @@ interface Props {
 }
 
 export function SettingsPanel({ settings, onChange, onError }: Props) {
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('geral')
+  const current = TABS.find((t) => t.id === tab)!
   const save = async (next: Settings) => {
     onChange(next)
     try {
@@ -47,89 +100,118 @@ export function SettingsPanel({ settings, onChange, onError }: Props) {
     <header className="bar">
       <strong>Definições</strong>
     </header>
-    <div className="panel">
+    <div className="settings">
+      <nav aria-label="Secções das definições">
+        {TABS.map((t) => (
+          <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+            <Icon name={t.icon} />
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <div className="panel" key={tab}>
+        <h2>{current.label}</h2>
+        <p>{current.about}</p>
 
-      <h3>Modelos</h3>
-      {settings.providers.map((p) => (
-        <ProviderCard
-          key={p.id}
-          provider={p}
-          models={settings.models.filter((m) => m.providerId === p.id)}
-          onPatch={(patch) => patchProvider(p.id, patch)}
-          onModels={(models) =>
-            save({ ...settings, models: [...settings.models.filter((m) => m.providerId !== p.id), ...models] })
-          }
-          onRemove={
-            p.id.startsWith('custom-')
-              ? () =>
-                  save({
-                    ...settings,
-                    providers: settings.providers.filter((x) => x.id !== p.id),
-                    models: settings.models.filter((m) => m.providerId !== p.id),
-                  })
-              : undefined
-          }
-          onKey={async (key) => {
-            try {
-              onChange(await api<Settings>(`providers/${p.id}/key`, 'PUT', { key }))
-            } catch (e) {
-              onError((e as Error).message)
-            }
-          }}
-          onError={onError}
-        />
-      ))}
+        {tab === 'geral' && (
+          <>
+            <Appearance />
+            <AssistantCard section="arranque" settings={settings} save={save} onError={onError} />
+            <UpdateCard />
+            <h3>Atalhos</h3>
+            <section className="card shortcuts">
+              {SHORTCUTS.map(([keys, what]) => (
+                <Fragment key={keys}>
+                  <kbd>{keys}</kbd>
+                  <span>{what}</span>
+                </Fragment>
+              ))}
+            </section>
+          </>
+        )}
 
-      <form
-        className="card row"
-        onSubmit={(e) => {
-          e.preventDefault()
-          addProvider(e.currentTarget)
-        }}
-      >
-        <input name="name" placeholder="Outro fornecedor (nome)" required />
-        <input name="url" type="url" placeholder="URL compatível com OpenAI (…/v1)" required />
-        <button>Adicionar</button>
-      </form>
+        {tab === 'modelos' && (
+          <>
+          {settings.providers.map((p) => (
+            <ProviderCard
+              key={p.id}
+              provider={p}
+              models={settings.models.filter((m) => m.providerId === p.id)}
+              onPatch={(patch) => patchProvider(p.id, patch)}
+              onModels={(models) =>
+                save({ ...settings, models: [...settings.models.filter((m) => m.providerId !== p.id), ...models] })
+              }
+              onRemove={
+                p.id.startsWith('custom-')
+                  ? () =>
+                      save({
+                        ...settings,
+                        providers: settings.providers.filter((x) => x.id !== p.id),
+                        models: settings.models.filter((m) => m.providerId !== p.id),
+                      })
+                  : undefined
+              }
+              onKey={async (key) => {
+                try {
+                  onChange(await api<Settings>(`providers/${p.id}/key`, 'PUT', { key }))
+                } catch (e) {
+                  onError((e as Error).message)
+                }
+              }}
+              onError={onError}
+            />
+          ))}
 
-      <AssistantCard settings={settings} save={save} onError={onError} />
+          <form
+            className="card row"
+            onSubmit={(e) => {
+              e.preventDefault()
+              addProvider(e.currentTarget)
+            }}
+          >
+            <input name="name" placeholder="Outro fornecedor (nome)" required />
+            <input name="url" type="url" placeholder="URL compatível com OpenAI (…/v1)" required />
+            <button>Adicionar</button>
+          </form>
+            <h3>Tokens</h3>
+            <PxpipeCard value={settings.pxpipe} onChange={(pxpipe) => save({ ...settings, pxpipe })} />
+          </>
+        )}
 
-      <h3>Voz</h3>
-      <VoiceCard settings={settings} save={save} onChange={onChange} onError={onError} />
+        {tab === 'voz' && <VoiceCard settings={settings} save={save} onChange={onChange} onError={onError} />}
 
-      <h3>Tokens</h3>
-      <PxpipeCard value={settings.pxpipe} onChange={(pxpipe) => save({ ...settings, pxpipe })} />
+        {(tab === 'assistente' || tab === 'contas') && <AssistantCard section={tab} settings={settings} save={save} onError={onError} />}
 
-      <h3>Memória e instruções</h3>
-      <div className="field">
-        Vault do Obsidian
-        <div className="row">
-          <span className="path">{settings.vaultPath || 'Nenhuma vault escolhida'}</span>
-          <FolderButton onPick={(vaultPath) => save({ ...settings, vaultPath })} />
-        </div>
-        <small>A memória e os projetos ficam sempre em {settings.memoryFolder.split('/').slice(0, -1).join('/')}.</small>
+        {tab === 'memoria' && (
+          <>
+            <h3>Memória e instruções</h3>
+            <section className="card">
+          <div className="field">
+            Vault do Obsidian
+            <div className="row">
+              <span className="path">{settings.vaultPath || 'Nenhuma vault escolhida'}</span>
+              <FolderButton onPick={(vaultPath) => save({ ...settings, vaultPath })} />
+            </div>
+            <small>A memória e os projetos ficam sempre em {settings.memoryFolder.split('/').slice(0, -1).join('/')}.</small>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={settings.autoMemory} onChange={(e) => save({ ...settings, autoMemory: e.target.checked })} />
+            Deixar os modelos guardar factos na memória automaticamente
+          </label>
+          <label>
+            Instruções para todos os modelos
+            <textarea
+              rows={4}
+              defaultValue={settings.userInstructions}
+              onBlur={(e) => save({ ...settings, userInstructions: e.target.value })}
+            />
+          </label>
+            </section>
+            <h3>Comandos</h3>
+            <CommandsCard commands={settings.commands} onChange={(commands) => save({ ...settings, commands })} />
+          </>
+        )}
       </div>
-      <label className="check">
-        <input type="checkbox" checked={settings.autoMemory} onChange={(e) => save({ ...settings, autoMemory: e.target.checked })} />
-        Deixar os modelos guardar factos na memória automaticamente
-      </label>
-      <label>
-        Instruções para todos os modelos
-        <textarea
-          rows={4}
-          defaultValue={settings.userInstructions}
-          onBlur={(e) => save({ ...settings, userInstructions: e.target.value })}
-        />
-      </label>
-
-      <h3>Comandos</h3>
-      <CommandsCard commands={settings.commands} onChange={(commands) => save({ ...settings, commands })} />
-
-      <UpdateCard />
-
-      <h3>Atalhos</h3>
-      <p className="hint">Ctrl+N nova conversa · Ctrl+K procurar · Ctrl+B barra lateral · Ctrl+, definições · Esc parar a resposta · Ctrl+Alt+O
-        mostrar ou esconder a OLIVIA · Ctrl+Alt+J falar sem dizer «Olivia»</p>
     </div>
     </>
   )
