@@ -1,5 +1,6 @@
 import { EFFORTS, type Effort, type Model, type Provider, type Settings } from '../shared/types.ts'
 import type { Run, Turn } from './providers/types.ts'
+import { MEDIA_MODEL } from '../shared/models.ts'
 
 export interface Choice {
   model: Model
@@ -49,7 +50,7 @@ export const forVoice = (candidates: Choice[]): Choice | null =>
   candidates.find((c) => /luna|mini|flash|nano/i.test(c.model.model)) ??
   null
 
-const converses = (c: Choice) => c.provider.kind !== 'openai' || !NOT_CHAT.test(c.model.model)
+const converses = (c: Choice) => c.provider.kind !== 'openai' || !(NOT_CHAT.test(c.model.model) || MEDIA_MODEL.test(c.model.model))
 
 /** Usa um modelo pequeno para escolher quem responde. Se falhar, usa um intermédio. */
 export async function route(

@@ -168,7 +168,7 @@ export interface AssistantState {
   phoneLinks: string[]
   builtinSkills: Skill[]
   /** Serviços com código de acesso guardado. */
-  tokens: { github: boolean; notion: boolean }
+  tokens: { github: boolean; notion: boolean; cloudflare: boolean }
 }
 
 export interface Project {

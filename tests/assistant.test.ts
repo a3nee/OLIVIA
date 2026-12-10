@@ -139,6 +139,30 @@ test('gera uma imagem, guarda-a e junta-a à resposta', async () => {
   }
 })
 
+test('com a Cloudflare ligada, gera por ela e usa o formato pedido', async () => {
+  const { setKey } = await import('../server/config.ts')
+  setKey('cloudflare', 'token-de-teste')
+  setKey('cloudflare-account', 'a'.repeat(32))
+  const real = globalThis.fetch
+  let url = ''
+  let sent: any
+  globalThis.fetch = (async (to: string, init: any) => {
+    url = to
+    sent = init.body
+    return Response.json({ success: true, result: { image: Buffer.from('jpg').toString('base64') } })
+  }) as typeof fetch
+  try {
+    const done = await runAction({ acao: 'imagem.gerar', descricao: 'a cat', formato: 'vertical' }, 'app', false, no)
+    assert.equal(done.ok, true)
+    assert.match(url, /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/a{32}\/ai\/run\//)
+    assert.deepEqual([sent.get('width'), sent.get('height')], ['768', '1344'])
+  } finally {
+    globalThis.fetch = real
+    setKey('cloudflare', '')
+    setKey('cloudflare-account', '')
+  }
+})
+
 test('um plugin desligado deixa de ser usado', async () => {
   const { getSettings, saveSettings } = await import('../server/config.ts')
   const set = (disabledPlugins: string[]) => saveSettings({ ...getSettings(), assistant: { ...getSettings().assistant, disabledPlugins } })

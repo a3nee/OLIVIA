@@ -16,6 +16,14 @@ function endpoint(provider: Provider, path: string) {
 
 async function failure(res: Response): Promise<Error> {
   const body = (await res.text()).slice(0, 600)
+  if (res.status === 429) {
+    // «limit: 0» quer dizer que o plano não inclui o modelo: esperar não resolve.
+    return new Error(
+      /limit: 0\b/.test(body)
+        ? 'O teu plano neste fornecedor não inclui este modelo (erro 429). Escolhe outro no seletor, ou ativa a faturação na conta do fornecedor.'
+        : 'Chegaste ao limite de pedidos deste fornecedor (erro 429). Tenta daqui a pouco ou escolhe outro modelo.',
+    )
+  }
   return new Error(`O fornecedor respondeu ${res.status}: ${body}`)
 }
 

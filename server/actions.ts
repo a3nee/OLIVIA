@@ -254,7 +254,7 @@ export function actionsNote(source: Source): string {
   const missing = [
     !google.connected() && 'Gmail, Calendar e Drive (liga-se a conta Google em Definições → Contas)',
     !(getKey('github') && getKey('notion')) && 'GitHub e Notion (ligam-se na página Plugins)',
-    !canGenerate() && 'gerar imagens (guarda-se a chave da NVIDIA em Definições → Modelos)',
+    !canGenerate() && 'gerar imagens (liga-se a Cloudflare na página Plugins)',
     !getSettings().assistant.documentsFolder && 'procurar documentos (escolhe-se a pasta em Definições → Assistente)',
   ].filter(Boolean)
   const skills = source === 'phone' ? [] : enabledSkills()

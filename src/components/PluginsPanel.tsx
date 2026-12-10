@@ -23,11 +23,12 @@ interface Plugin {
   missing?: string
   configure?: Tab
   /** Serviço que se liga com um código de acesso. */
-  token?: 'github' | 'notion'
+  token?: 'github' | 'notion' | 'cloudflare'
 }
 
 const GROUPS = ['Google', 'Informação', 'Trabalho', 'Abrir', 'OLIVIA'] as const
 const TOKEN_HELP = {
+  cloudflare: 'Em dash.cloudflare.com (conta gratuita), abre «Workers AI» → «Use REST API»: cria o API token e copia o Account ID.',
   github: 'Em github.com/settings/tokens cria um token só com permissões de leitura («notifications» e, para repositórios privados, «repo»).',
   notion: 'Em notion.so/my-integrations cria uma integração só de leitura e partilha com ela as páginas que queres que a OLIVIA veja.',
 }
@@ -36,6 +37,7 @@ export function PluginsPanel({ settings, onChange, onConfigure, onError }: Props
   const [state, setState] = useState<AssistantState | null>(null)
   const [editing, setEditing] = useState('')
   const [value, setValue] = useState('')
+  const [account, setAccount] = useState('')
   useEffect(() => {
     api<AssistantState>('assistant').then(setState, (e) => onError(e.message))
   }, [])
@@ -49,7 +51,7 @@ export function PluginsPanel({ settings, onChange, onConfigure, onError }: Props
     { id: 'drive', group: 'Google', name: 'Google Drive', icon: 'folder', about: 'Procura e lê os teus ficheiros. Não os altera.', missing: google, configure: 'contas' },
     { id: 'meteorologia', group: 'Informação', name: 'Meteorologia', icon: 'globe', about: 'O tempo de hoje e dos próximos dias, pelo Open-Meteo.' },
     { id: 'wikipedia', group: 'Informação', name: 'Wikipédia', icon: 'search', about: 'Consulta artigos em português.' },
-    { id: 'imagens', group: 'Informação', name: 'Gerar imagens', icon: 'edit', about: 'Cria imagens com o FLUX, no NVIDIA Build.', missing: nvidia ? undefined : 'Falta a chave da NVIDIA', configure: 'modelos' },
+    { id: 'imagens', group: 'Informação', name: 'Gerar imagens', icon: 'edit', about: nvidia ? 'Cria imagens com o FLUX, na Cloudflare (reserva: NVIDIA).' : 'Cria imagens com o FLUX, na Cloudflare.', token: 'cloudflare' },
     { id: 'github', group: 'Trabalho', name: 'GitHub', icon: 'brain', about: 'Notificações, issues e pull requests.', token: 'github' },
     { id: 'notion', group: 'Trabalho', name: 'Notion', icon: 'file', about: 'Procura e lê as tuas páginas.', token: 'notion' },
     { id: 'documentos', group: 'Trabalho', name: 'Documentos do PC', icon: 'folder', about: 'Procura em PDF, Word e texto de uma pasta.', missing: assistant.documentsFolder ? undefined : 'Escolher a pasta', configure: 'assistente' },
@@ -87,11 +89,12 @@ export function PluginsPanel({ settings, onChange, onConfigure, onError }: Props
           : { disabledPlugins: on ? off.filter((x) => x !== id) : [...off, id] },
     )
 
-  const saveToken = async (name: string, token: string) => {
+  const saveToken = async (name: string, token: string, account = '') => {
     try {
-      setState(await api<AssistantState>(`assistant/token/${name}`, 'PUT', { token }))
+      setState(await api<AssistantState>(`assistant/token/${name}`, 'PUT', { token, account }))
       setEditing('')
       setValue('')
+      setAccount('')
     } catch (e) {
       onError((e as Error).message)
     }
@@ -146,9 +149,12 @@ export function PluginsPanel({ settings, onChange, onConfigure, onError }: Props
                       editing === p.id ? (
                         <>
                           <small className="hint">{TOKEN_HELP[p.token]}</small>
+                          {p.token === 'cloudflare' && (
+                            <input autoComplete="off" placeholder="Account ID" value={account} onChange={(e) => setAccount(e.target.value)} />
+                          )}
                           <input type="password" autoComplete="off" autoFocus placeholder="Código de acesso" value={value} onChange={(e) => setValue(e.target.value)} />
                           <div className="row">
-                            <button disabled={!value} onClick={() => saveToken(p.token!, value)}>
+                            <button disabled={!value || (p.token === 'cloudflare' && !account)} onClick={() => saveToken(p.token!, value, account)}>
                               Guardar
                             </button>
                             <button className="link" onClick={() => setEditing('')}>
@@ -165,6 +171,7 @@ export function PluginsPanel({ settings, onChange, onConfigure, onError }: Props
                           className="link"
                           onClick={() => {
                             setValue('')
+                            setAccount('')
                             setEditing(p.id)
                           }}
                         >

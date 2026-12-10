@@ -96,7 +96,7 @@ Pede por escrito ou por voz; configura-se em **Definições**.
 - **O que copiaste** — «traduz o que copiei».
 - **E-mails importantes** — aviso quando chega um das pessoas que escolheres.
 - **Vigiar** — «avisa-me quando saírem os bilhetes»; pesquisa na web de tempos a tempos.
-- **Imagens** — «cria uma imagem de…», com o FLUX.1-schnell no NVIDIA Build (a descrição é enviada à NVIDIA).
+- **Imagens** — «cria uma imagem de…», com o FLUX.2 Klein na Cloudflare Workers AI (gratuito até um limite diário; liga-se na página Plugins) ou, de reserva, no NVIDIA Build (a descrição é enviada a esses serviços).
 - **Telemóvel** — desligado por omissão; só conversa e lembretes, sem cifra (rede de casa ou Tailscale).
 
 ## Licença

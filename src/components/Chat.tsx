@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AUTO, EFFORT_LABELS, type AppState, type Attachment, type Conversation, type Message } from '../../shared/types.ts'
+import { MEDIA_MODEL } from '../../shared/models.ts'
 import { api, stream } from '../api.ts'
 import type { Draft } from '../App.tsx'
 import { speak, stopSpeaking } from '../speech.ts'
@@ -74,7 +75,7 @@ export function Chat(props: Props) {
   const conversation = state.conversations.find((c) => c.id === conversationId)
   const settings = conversation ?? draft
   const enabled = state.settings.models.filter(
-    (m) => m.enabled && state.settings.providers.find((p) => p.id === m.providerId)?.enabled,
+    (m) => m.enabled && !MEDIA_MODEL.test(m.model) && state.settings.providers.find((p) => p.id === m.providerId)?.enabled,
   )
   const known = settings.modelId === AUTO || enabled.some((m) => m.id === settings.modelId)
   const modelId = known ? settings.modelId : conversation ? '' : AUTO

@@ -1,4 +1,5 @@
 /** Rotas do assistente (lembretes, rotinas, Google) e o relógio que as faz correr. */
+import { cloudflareReady } from './images.ts'
 import { randomUUID } from 'node:crypto'
 import { AUTO, type AssistantState, type Conversation, type Routine, type Watch } from '../shared/types.ts'
 import { pluginOn, type Source } from './actions.ts'
@@ -122,7 +123,7 @@ const state = (): AssistantState => ({
   hasGoogleSecret: Boolean(getKey('google_secret')),
   phoneLinks: phoneLinks(),
   builtinSkills: BUILTIN_SKILLS,
-  tokens: { github: Boolean(getKey('github')), notion: Boolean(getKey('notion')) },
+  tokens: { github: Boolean(getKey('github')), notion: Boolean(getKey('notion')), cloudflare: cloudflareReady() },
 })
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -159,6 +160,16 @@ export async function assistantApi(method: string, id: string, item: string, inp
 
   if (id === 'token' && method === 'PUT' && (item === 'github' || item === 'notion')) {
     setKey(item, str(input.token).trim())
+    return state()
+  }
+
+  if (id === 'token' && method === 'PUT' && item === 'cloudflare') {
+    const token = str(input.token).trim()
+    const account = str(input.account).trim()
+    // O Account ID vai no endereço do pedido: só aceita o formato certo.
+    if (token && !/^[0-9a-f]{32}$/i.test(account)) throw new Error('O Account ID da Cloudflare tem 32 letras e números.')
+    setKey('cloudflare', token)
+    setKey('cloudflare-account', token ? account : '')
     return state()
   }
 
