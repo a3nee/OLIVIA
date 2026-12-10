@@ -87,7 +87,12 @@ Pede por escrito ou por voz; configura-se em **Definições**.
 - **Ecrã** — «o que quer dizer este erro?».
 - **E-mail e calendário** — Gmail e Google Calendar, com um cliente OAuth teu. Enviar e criar pede confirmação.
 - **Documentos** — procura em PDF, Word e texto de uma pasta.
-- **Atalho** — Ctrl+Alt+Espaço para falar sem dizer «Olivia»; um ponto no canto mostra o estado quando a janela não está à frente.
+- **Atalho** — Ctrl+Alt+J para falar sem dizer «Olivia»; um ponto no canto mostra o estado quando a janela não está à frente.
+- **Arranque** — abre com o Windows, escondida junto ao relógio (pode desligar-se).
+- **O que copiaste** — «traduz o que copiei».
+- **E-mails importantes** — aviso quando chega um das pessoas que escolheres.
+- **Vigiar** — «avisa-me quando saírem os bilhetes»; pesquisa na web de tempos a tempos.
+- **Imagens** — «cria uma imagem de…», com o FLUX.1-schnell no NVIDIA Build (a descrição é enviada à NVIDIA).
 - **Telemóvel** — desligado por omissão; só conversa e lembretes, sem cifra (rede de casa ou Tailscale).
 
 ## Licença

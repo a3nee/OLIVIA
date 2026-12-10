@@ -4,18 +4,22 @@
  */
 import type { Repeat } from '../shared/types.ts'
 import { getSettings } from './config.ts'
-import { reminders, routines } from './db.ts'
+import { reminders, routines, watches } from './db.ts'
 import { searchDocuments } from './documents.ts'
 import * as google from './google.ts'
+import { canGenerate, generateImage } from './images.ts'
 import { host } from './host.ts'
 import * as pc from './pc.ts'
-import { addReminder, addRoutine, parseDate, REPEATS } from './schedule.ts'
+import { addReminder, addRoutine, addWatch, parseDate, REPEATS } from './schedule.ts'
 
-export type Source = 'app' | 'phone' | 'routine'
+/** 'watch' não pode fazer nada: só lê a web, e a web pode mentir. */
+export type Source = 'app' | 'phone' | 'routine' | 'watch'
 
 interface Result {
   /** Texto devolvido (ao modelo, se for uma leitura). */
   text: string
+  /** Markdown a juntar à resposta, para a pessoa ver. */
+  show?: string
   image?: string
 }
 
@@ -72,6 +76,40 @@ const ACTIONS: Record<string, Action> = {
         .join('\n') || 'Não há rotinas.',
   },
   'rotina.apagar': { help: '{"id"}', run: (a) => (routines.remove(str(a.id)), 'Rotina apagada.') },
+  'vigia.criar': {
+    help: '{"o_que":"o preço de X abaixo de 50 €","horas":6} — verifica na web de tantas em tantas horas e avisa quando acontecer',
+    run: (a) => {
+      const watch = addWatch(str(a.o_que), Number(a.horas))
+      return `Vou verificar de ${watch.hours} em ${watch.hours} horas.`
+    },
+  },
+  'vigia.listar': {
+    help: '{}',
+    read: true,
+    run: () => watches.list().map((w) => `id=${w.id} (${w.hours} h${w.enabled ? '' : ', parada'}) ${w.what}`).join('\n') || 'Não estou a vigiar nada.',
+  },
+  'vigia.apagar': { help: '{"id"}', run: (a) => (watches.remove(str(a.id)), 'Deixei de vigiar.') },
+  'copiado.ver': {
+    help: '{} — o que a pessoa copiou (texto ou imagem), para «traduz o que copiei», «responde a isto»',
+    read: true,
+    untrusted: true,
+    available: () => Boolean(host.readClipboard),
+    run: async () => {
+      const { text, image } = await host.readClipboard!()
+      if (image) return { text: 'A pessoa copiou uma imagem, que segue em anexo.', image }
+      return text.trim() ? text.slice(0, 20_000) : 'Não há nada copiado.'
+    },
+  },
+  'copiado.guardar': {
+    help: '{"texto"} — deixa o texto pronto a colar, se a pessoa o pedir',
+    available: () => Boolean(host.writeClipboard),
+    run: (a) => (host.writeClipboard!(str(a.texto)), 'Copiado, podes colar.'),
+  },
+  'imagem.gerar': {
+    help: '{"descricao":"descrição detalhada em inglês","formato":"quadrado"|"horizontal"|"vertical"} — cria uma imagem',
+    available: canGenerate,
+    run: async (a) => ({ text: 'Imagem criada.', show: `![Imagem gerada](${await generateImage(str(a.descricao), str(a.formato))})` }),
+  },
   'pc.abrir': { help: '{"app":"Spotify"} — abre uma aplicação instalada', available: pcOn, run: (a) => pc.openApp(str(a.app)) },
   'pc.site': {
     help: '{"url":"https://…"} — abre uma página no browser',
@@ -133,14 +171,16 @@ const ACTIONS: Record<string, Action> = {
 
 /** Pelo telemóvel só os lembretes: nada que mexa no computador ou nas contas. */
 const allowed = (name: string, source: Source) =>
-  (source !== 'phone' || name.startsWith('lembrete.')) && (ACTIONS[name].available?.() ?? true)
+  source !== 'watch' && (source !== 'phone' || name.startsWith('lembrete.')) && (ACTIONS[name].available?.() ?? true)
 
 export function actionsNote(source: Source): string {
+  if (source === 'watch') return ''
   const list = Object.entries(ACTIONS)
     .filter(([name]) => allowed(name, source))
     .map(([name, a]) => `- ${name}${a.read ? ' (leitura)' : ''}: ${a.help}`)
   const missing = [
     !google.connected() && 'e-mail e calendário (liga-se a conta Google em Definições → Assistente)',
+    !canGenerate() && 'gerar imagens (guarda-se a chave da NVIDIA em Definições → Modelos)',
     !getSettings().assistant.documentsFolder && 'procurar documentos (escolhe-se a pasta em Definições → Assistente)',
   ].filter(Boolean)
   return `Ações: podes fazer coisas com um bloco assim, um por ação, com o JSON numa só linha:
@@ -176,7 +216,13 @@ export async function runAction(
 ) {
   const name = str(call?.acao)
   const action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : undefined
-  const base = { name, read: Boolean(action?.read), untrusted: Boolean(action?.untrusted), image: undefined as string | undefined }
+  const base = {
+    name,
+    read: Boolean(action?.read),
+    untrusted: Boolean(action?.untrusted),
+    image: undefined as string | undefined,
+    show: undefined as string | undefined,
+  }
   try {
     if (!action || !allowed(name, source)) throw new Error(`A ação «${name}» não está disponível.`)
     // Depois de ler texto de outros, tudo o que mude alguma coisa é confirmado.

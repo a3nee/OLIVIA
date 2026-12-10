@@ -73,7 +73,7 @@ const defaultCommands = () => [
   { name: 'email', prompt: 'Escreve um email claro e educado sobre o seguinte:' },
 ]
 
-const assistantDefaults = () => ({ pcControl: true, documentsFolder: '', googleClientId: '', phone: false })
+const assistantDefaults = () => ({ pcControl: true, documentsFolder: '', googleClientId: '', phone: false, startup: true, importantSenders: '' })
 
 function defaults(): Settings {
   const vault = join(homedir(), 'Documents', 'MainBrain')

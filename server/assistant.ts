@@ -1,19 +1,21 @@
 /** Rotas do assistente (lembretes, rotinas, Google) e o relógio que as faz correr. */
 import { randomUUID } from 'node:crypto'
-import { AUTO, type AssistantState, type Conversation, type Routine } from '../shared/types.ts'
+import { AUTO, type AssistantState, type Conversation, type Routine, type Watch } from '../shared/types.ts'
+import type { Source } from './actions.ts'
 import { send } from './chat.ts'
-import { getKey, setKey } from './config.ts'
-import { conversations, reminders, routines } from './db.ts'
+import { getKey, getSettings, setKey } from './config.ts'
+import { conversations, reminders, routines, seen, watches } from './db.ts'
+import { candidatesFor } from './router.ts'
 import * as google from './google.ts'
 import { phoneLinks, syncPhone } from './phone.ts'
-import { addReminder, addRoutine, parseDate, REPEATS, takeNotices, tick } from './schedule.ts'
+import { addReminder, addRoutine, addWatch, alertFrom, notify, parseDate, REPEATS, takeNotices, tick, watchDue } from './schedule.ts'
 
-/** Corre o pedido de uma rotina numa conversa nova e devolve a resposta. */
-async function runRoutine(routine: Routine) {
+/** Corre um pedido numa conversa nova e devolve a resposta. */
+async function runPrompt(title: string, prompt: string, source: Source, extra: Partial<Conversation> = {}) {
   const now = Date.now()
   const conversation: Conversation = {
     id: randomUUID(),
-    title: `${routine.name} · ${new Date().toLocaleDateString('pt-PT')}`,
+    title,
     projectId: null,
     modelId: AUTO,
     effort: 'medium',
@@ -24,19 +26,74 @@ async function runRoutine(routine: Routine) {
     pinned: false,
     createdAt: now,
     updatedAt: now,
+    ...extra,
   }
   conversations.save(conversation)
   let answer = ''
+  let failed = ''
   await send(
     conversation,
-    { content: routine.prompt, attachments: [] },
+    { content: prompt, attachments: [] },
     (event) => {
-      if (event.type === 'done') answer = event.message.content || event.message.error
+      if (event.type !== 'done') return
+      answer = event.message.content
+      failed = event.message.error
     },
     AbortSignal.timeout(5 * 60_000),
-    'routine',
+    source,
   )
-  return answer
+  return { id: conversation.id, answer, failed }
+}
+
+const today = () => new Date().toLocaleDateString('pt-PT')
+
+async function runRoutine(routine: Routine) {
+  const { answer, failed } = await runPrompt(`${routine.name} · ${today()}`, routine.prompt, 'routine')
+  return answer || failed
+}
+
+/** Só fica conversa quando há novidades. */
+async function checkWatch(watch: Watch) {
+  // Precisa de um modelo com pesquisa na web.
+  const candidates = candidatesFor(getSettings(), true)
+  const model = (candidates.find((c) => /sonnet|terra/i.test(c.model.model)) ?? candidates[0])?.model
+  if (!model) throw new Error('Vigiar precisa de um modelo Claude ou ChatGPT ativo.')
+  const prompt = `Estou a vigiar isto: ${watch.what}\nPesquisa agora na web. Se já se verifica, responde começando por «ALERTA:» e diz em poucas frases o que encontraste, com a fonte. Se não se verifica, ou não tens a certeza, responde apenas «AINDA NÃO».`
+  const { id, answer } = await runPrompt(`Vigia: ${watch.what.slice(0, 50)}`, prompt, 'watch', { modelId: model.id, useMemory: false })
+  const alert = alertFrom(answer)
+  if (alert === null) return conversations.remove(id)
+  notify({ title: 'Aconteceu o que pediste para vigiar', text: alert })
+  watches.save({ ...watch, enabled: false })
+}
+
+let watching = false
+
+/** Uma de cada vez, para não gastar a subscrição em paralelo. */
+async function checkWatches() {
+  const watch = watches.list().find((w) => watchDue(w, Date.now()))
+  if (watching || !watch) return
+  watching = true
+  const checked = { ...watch, last: Date.now() }
+  watches.save(checked)
+  await checkWatch(checked)
+    .catch((e) => console.warn('Não consegui vigiar:', e.message))
+    .finally(() => (watching = false))
+}
+
+let mailChecked = 0
+
+/** Avisa dos e-mails das pessoas escolhidas. Não passa por nenhum modelo. */
+async function checkMail() {
+  const senders = google.senderList(getSettings().assistant.importantSenders)
+  if (!senders.length || !google.connected() || Date.now() - mailChecked < 2 * 60_000) return
+  mailChecked = Date.now()
+  const known = new Set(seen.list().map((m) => m.id))
+  for (const id of await google.unreadFrom(senders)) {
+    if (known.has(id)) continue
+    const { from, subject } = await google.mailSummary(id)
+    seen.save({ id })
+    notify({ title: 'E-mail importante', text: `De ${from}: ${subject}` })
+  }
 }
 
 let clock: ReturnType<typeof setInterval> | undefined
@@ -49,6 +106,8 @@ export function startAssistant() {
     } catch (e) {
       console.error(e)
     }
+    void checkWatches()
+    checkMail().catch((e) => console.warn('Não consegui ver o e-mail:', e.message))
   }, 15_000)
   // Não segura o processo aberto quando tudo o resto já fechou.
   clock.unref()
@@ -57,6 +116,7 @@ export function startAssistant() {
 const state = (): AssistantState => ({
   reminders: reminders.list(),
   routines: routines.list(),
+  watches: watches.list(),
   googleConnected: google.connected(),
   hasGoogleSecret: Boolean(getKey('google_secret')),
   phoneLinks: phoneLinks(),
@@ -81,6 +141,15 @@ export async function assistantApi(method: string, id: string, item: string, inp
     if (method === 'POST' && !item) addRoutine(str(input.name), str(input.prompt), str(input.time), Array.isArray(input.days) ? input.days : [])
     else if (method === 'PATCH' && current) routines.save({ ...current, enabled: input.enabled === true })
     else if (method === 'DELETE' && item) routines.remove(item)
+    else return
+    return state()
+  }
+
+  if (id === 'watches') {
+    const current = item ? watches.list().find((w) => w.id === item) : undefined
+    if (method === 'POST' && !item) addWatch(str(input.what), Number(input.hours))
+    else if (method === 'PATCH' && current) watches.save({ ...current, enabled: input.enabled === true, last: 0 })
+    else if (method === 'DELETE' && item) watches.remove(item)
     else return
     return state()
   }

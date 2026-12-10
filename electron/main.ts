@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, screen, shell, Tray } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startUpdates } from './updates.ts'
@@ -15,10 +15,31 @@ async function startBackend() {
   const { stopPxpipe } = await import('../server/pxpipe.ts')
   const { host } = await import('../server/host.ts')
   host.captureScreen = captureScreen
+  host.readClipboard = readClipboard
+  host.writeClipboard = (text) => void clipboard.writeText(text)
+  // Só a app instalada: em desenvolvimento ficaria o Electron a arrancar com o Windows.
+  host.setStartup = (on) => {
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] })
+  }
+  const { getSettings } = await import('../server/config.ts')
+  host.setStartup(getSettings().assistant.startup)
   app.on('will-quit', stopPxpipe)
   // A porta fixa mantém as preferências da interface; se estiver ocupada, usa outra.
   const port = await startServer(4747).catch(() => startServer(0))
   origin = `http://127.0.0.1:${port}`
+}
+
+/** O texto copiado ou, sem texto, a imagem. */
+async function readClipboard() {
+  const text = await clipboard.readText()
+  if (text) return { text }
+  for (const item of await clipboard.read()) {
+    const type = item.types.find((t) => t === 'image/png' || t === 'image/jpeg')
+    if (!type) continue
+    const blob = (await item.getType(type)) as Blob
+    return { text, image: `data:${type};base64,${Buffer.from(await blob.arrayBuffer()).toString('base64')}` }
+  }
+  return { text }
 }
 
 /** O ecrã onde está o rato. */
@@ -87,6 +108,9 @@ function savedBounds(): { width?: number; height?: number; x?: number; y?: numbe
   }
 }
 
+/** Arrancada com o Windows, fica só junto ao relógio. */
+let startHidden = process.argv.includes('--hidden')
+
 function createWindow() {
   const { maximized, ...bounds } = savedBounds()
   window = new BrowserWindow({
@@ -109,7 +133,12 @@ function createWindow() {
       backgroundThrottling: false,
     },
   })
+  const hidden = startHidden
+  startHidden = false
+  // Maximizar mostra a janela: escondida, fica para quando for aberta.
+  if (hidden && maximized) window.once('show', () => window?.maximize())
   window.once('ready-to-show', () => {
+    if (hidden) return
     if (maximized) window?.maximize()
     window?.show()
   })
@@ -187,7 +216,7 @@ if (!app.requestSingleInstanceLock()) {
       // Mostra ou esconde a OLIVIA a partir de qualquer programa.
       globalShortcut.register('Control+Alt+O', () => (window?.isFocused() ? window.hide() : showWindow()))
       // Fala para a OLIVIA sem dizer o nome.
-      globalShortcut.register('Control+Alt+Space', () => window?.webContents.send('listen'))
+      globalShortcut.register('Control+Alt+J', () => window?.webContents.send('listen'))
     })
     .catch((e) => {
       dialog.showErrorBox('A OLIVIA não arrancou', String(e?.stack ?? e))

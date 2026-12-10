@@ -59,6 +59,14 @@ export function AssistantCard({ settings, save, onError }: Props) {
   if (!state) return null
   return (
     <>
+      <h3>Arranque</h3>
+      <section className="card">
+        <label className="check">
+          <input type="checkbox" checked={assistant.startup} onChange={(e) => patch({ startup: e.target.checked })} />
+          Arrancar com o Windows, escondida junto ao relógio
+        </label>
+      </section>
+
       <h3>Lembretes</h3>
       <section className="card">
         <small className="hint">Também podes pedir: «Olivia, lembra-me às seis de ligar ao João».</small>
@@ -123,6 +131,34 @@ export function AssistantCard({ settings, save, onError }: Props) {
         </form>
       </section>
 
+      <h3>Vigiar</h3>
+      <section className="card">
+        <small className="hint">
+          A OLIVIA pesquisa na web de tempos a tempos e avisa quando acontecer. Cada verificação gasta um pedido da tua subscrição.
+        </small>
+        {state.watches.map((w) => (
+          <div key={w.id} className="row">
+            <label className="check">
+              <input type="checkbox" checked={w.enabled} onChange={(e) => call(`assistant/watches/${w.id}`, 'PATCH', { enabled: e.target.checked })} />
+              {w.what}
+              <small>de {w.hours} em {w.hours} h</small>
+            </label>
+            <button className="link" onClick={() => call(`assistant/watches/${w.id}`, 'DELETE')}>
+              apagar
+            </button>
+          </div>
+        ))}
+        <form className="row" onSubmit={submit('assistant/watches', (d) => ({ what: d.get('what'), hours: d.get('hours') }))}>
+          <input name="what" placeholder="Ex.: bilhetes do concerto à venda" required />
+          <select name="hours" defaultValue="6">
+            <option value="1">de hora a hora</option>
+            <option value="6">de 6 em 6 horas</option>
+            <option value="24">uma vez por dia</option>
+          </select>
+          <button>Vigiar</button>
+        </form>
+      </section>
+
       <h3>E-mail e calendário</h3>
       <section className="card">
         {state.googleConnected ? (
@@ -160,6 +196,14 @@ export function AssistantCard({ settings, save, onError }: Props) {
             </div>
           </>
         )}
+        <label>
+          Avisar-me de e-mails destas pessoas
+          <input
+            defaultValue={assistant.importantSenders}
+            placeholder="ana@empresa.pt, escola.pt, João Silva"
+            onBlur={(e) => patch({ importantSenders: e.target.value.trim() })}
+          />
+        </label>
         <small className="hint">Os e-mails que pedires para ver são enviados ao modelo escolhido. Enviar pede sempre confirmação.</small>
       </section>
 

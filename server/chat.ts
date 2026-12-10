@@ -219,6 +219,7 @@ export async function send(
           const note = `${done.ok ? '✓' : '✗'} ${done.name}${done.read ? '' : `: ${done.text}`}`
           activity.push(note)
           emit({ type: 'activity', text: note })
+          if (done.show) say(`\n\n${done.show}`)
           if (!done.ok && !done.read) say(`\n\nNão consegui: ${done.text}`)
         }
         if (!results.some((r) => r.read) || round >= 3 || signal.aborted) break

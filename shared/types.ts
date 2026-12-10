@@ -90,6 +90,10 @@ export interface AssistantSettings {
   googleClientId: string
   /** Falar com a OLIVIA pelo telemóvel, na rede de casa. */
   phone: boolean
+  /** Abrir escondida junto ao relógio quando o Windows arranca. */
+  startup: boolean
+  /** Endereços, domínios ou nomes cujos e-mails valem um aviso. */
+  importantSenders: string
 }
 
 export type Repeat = '' | 'dia' | 'semana' | 'util'
@@ -114,6 +118,16 @@ export interface Routine {
   last: string
 }
 
+/** Algo que a OLIVIA vai verificar à web de tempos a tempos. */
+export interface Watch {
+  id: string
+  what: string
+  /** De quantas em quantas horas. */
+  hours: number
+  enabled: boolean
+  last: number
+}
+
 /** Aviso à pessoa: um lembrete ou o resultado de uma rotina. */
 export interface Notice {
   title: string
@@ -123,6 +137,7 @@ export interface Notice {
 export interface AssistantState {
   reminders: Reminder[]
   routines: Routine[]
+  watches: Watch[]
   googleConnected: boolean
   hasGoogleSecret: boolean
   /** Endereços para abrir no telemóvel, quando ligado. */

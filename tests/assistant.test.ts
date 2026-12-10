@@ -100,3 +100,41 @@ test('o telemóvel precisa do código', async () => {
   server.close()
   server.closeAllConnections()
 })
+
+test('vigiar: no máximo de hora a hora, e só avisa com ALERTA', async () => {
+  const { addWatch, alertFrom, watchDue } = await import('../server/schedule.ts')
+  const watch = addWatch('bilhetes', 0.1)
+  assert.equal(watch.hours, 6)
+  assert.equal(addWatch('x', -3).hours, 1)
+  assert.equal(watchDue(watch, Date.now()), true)
+  assert.equal(watchDue({ ...watch, last: Date.now() }, Date.now()), false)
+  assert.equal(alertFrom('**ALERTA:** já há bilhetes.'), 'já há bilhetes.')
+  assert.equal(alertFrom('AINDA NÃO'), null)
+  // Uma vigia lê a web: não pode fazer ações.
+  assert.equal(actionsNote('watch'), '')
+  assert.equal((await runAction({ acao: 'lembrete.criar' }, 'watch', false, yes)).ok, false)
+})
+
+test('os remetentes não alteram a pesquisa do Gmail', async () => {
+  const { senderList } = await import('../server/google.ts')
+  assert.deepEqual(senderList('ana@x.pt, João Silva; a) OR in:anywhere ('), ['ana@x.pt', 'João Silva', 'a OR inanywhere'])
+})
+
+test('gera uma imagem, guarda-a e junta-a à resposta', async () => {
+  const { setKey } = await import('../server/config.ts')
+  setKey('nvidia', 'chave-de-teste')
+  const real = globalThis.fetch
+  let sent: any
+  globalThis.fetch = (async (_: string, init: any) => {
+    sent = JSON.parse(init.body)
+    return Response.json({ artifacts: [{ base64: Buffer.from('jpg').toString('base64'), finishReason: 'SUCCESS' }] })
+  }) as typeof fetch
+  try {
+    const done = await runAction({ acao: 'imagem.gerar', descricao: 'a cat', formato: 'horizontal' }, 'app', false, no)
+    assert.match(done.show!, /^!\[Imagem gerada\]\(\/api\/images\/[\w-]+\.jpg\)$/)
+    assert.deepEqual([sent.width, sent.height], [1344, 768])
+  } finally {
+    globalThis.fetch = real
+    setKey('nvidia', '')
+  }
+})

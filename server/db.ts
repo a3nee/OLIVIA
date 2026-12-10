@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Conversation, Message, Project, Reminder, Routine } from '../shared/types.ts'
+import type { Conversation, Message, Project, Reminder, Routine, Watch } from '../shared/types.ts'
 import { DATA_DIR } from './config.ts'
 
 const db = new DatabaseSync(join(DATA_DIR, 'olivia.db'))
@@ -16,10 +16,12 @@ db.exec(`
   );
   CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS routines (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS watches (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS messages_conv ON messages (conversation_id, seq);
 `)
 
-type Table = 'projects' | 'conversations' | 'reminders' | 'routines'
+type Table = 'projects' | 'conversations' | 'reminders' | 'routines' | 'watches' | 'seen'
 
 function all<T>(table: Table): T[] {
   return db.prepare(`SELECT data FROM ${table}`).all().map((r) => JSON.parse(r.data as string) as T)
@@ -74,6 +76,9 @@ export const reminders = {
   list: () => all<Reminder>('reminders').sort((a, b) => a.at - b.at),
 }
 export const routines = store<Routine>('routines')
+export const watches = store<Watch>('watches')
+/** E-mails de que já se avisou. */
+export const seen = store<{ id: string }>('seen')
 
 export const messages = {
   list: (conversationId: string) =>

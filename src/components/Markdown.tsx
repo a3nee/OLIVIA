@@ -50,11 +50,17 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
         ),
         a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener" />,
         // Uma imagem carregada automaticamente poderia enviar dados para fora.
-        img: ({ src, alt }) => (
+        img: ({ src, alt }) =>
+          // As geradas pela própria app podem aparecer.
+          typeof src === 'string' && /^\/api\/images\/[\w-]+\.jpg$/.test(src) ? (
+            <a href={src} download={src.split('/').pop()} title="Guardar imagem">
+              <img src={src} alt={alt} />
+            </a>
+          ) : (
           <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer noopener">
             🖼 {alt || String(src)}
           </a>
-        ),
+          ),
       }}
     >
       {text}

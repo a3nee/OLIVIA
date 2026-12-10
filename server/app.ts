@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { EFFORTS, type Conversation, type Project, type Settings, MODES } from '../shared/types.ts'
 import { assistantApi, startAssistant } from './assistant.ts'
+import { host } from './host.ts'
+import { IMAGES } from './images.ts'
 import { finishLogin } from './google.ts'
 import { syncPhone } from './phone.ts'
 import { answerPermission, send } from './chat.ts'
@@ -135,6 +137,13 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     }
   }
 
+  if (resource === 'images' && method === 'GET') {
+    const file = join(IMAGES, id ?? '')
+    if (!/^[\w-]+\.jpg$/.test(id ?? '') || !existsSync(file)) throw new HttpError(404, 'Imagem não encontrada')
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000' })
+    return createReadStream(file).pipe(res)
+  }
+
   if (resource === 'assistant') {
     // A Google devolve aqui a pessoa depois de ela autorizar.
     if (id === 'callback' && method === 'GET') {
@@ -174,6 +183,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     if (!Array.isArray(input.providers) || !Array.isArray(input.models)) throw new HttpError(400, 'Definições inválidas')
     saveSettings({ ...getSettings(), ...input })
     syncPhone()
+    host.setStartup?.(getSettings().assistant.startup)
     return json(res, getSettings())
   }
 

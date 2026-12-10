@@ -129,7 +129,7 @@ export function SettingsPanel({ settings, onChange, onError }: Props) {
 
       <h3>Atalhos</h3>
       <p className="hint">Ctrl+N nova conversa · Ctrl+K procurar · Ctrl+B barra lateral · Ctrl+, definições · Esc parar a resposta · Ctrl+Alt+O
-        mostrar ou esconder a OLIVIA · Ctrl+Alt+Espaço falar sem dizer «Olivia»</p>
+        mostrar ou esconder a OLIVIA · Ctrl+Alt+J falar sem dizer «Olivia»</p>
     </div>
     </>
   )

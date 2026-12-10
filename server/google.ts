@@ -97,6 +97,25 @@ export async function listMail(query = 'in:inbox') {
     .join('\n\n')
 }
 
+/** Nomes, endereços ou domínios, sem nada que altere a pesquisa. */
+export const senderList = (text: string) =>
+  text
+    .split(/[,;\n]/)
+    .map((s) => s.replace(/[(){}":]/g, '').trim())
+    .filter((s) => s.length > 2)
+
+/** E-mails por ler, de hoje e de ontem, vindos destas pessoas. */
+export async function unreadFrom(senders: string[]) {
+  const from = senders.map((s) => (s.includes(' ') ? `"${s}"` : s)).join(' OR ')
+  const { messages = [] } = await call(`${MAIL}?${new URLSearchParams({ q: `is:unread newer_than:2d from:(${from})`, maxResults: '10' })}`)
+  return messages.map((m: any) => m.id as string)
+}
+
+export async function mailSummary(id: string) {
+  const m = await call(`${MAIL}/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`)
+  return { from: header(m, 'from').replace(/\s*<.*>$/, '').replace(/"/g, ''), subject: header(m, 'subject') }
+}
+
 /** O texto de uma mensagem, em texto simples se houver. */
 export function mailText(part: any): string {
   if (part.body?.data && part.mimeType === 'text/plain') return Buffer.from(part.body.data, 'base64url').toString('utf8')

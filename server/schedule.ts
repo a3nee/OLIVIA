@@ -1,7 +1,7 @@
 /** Lembretes e rotinas: o que a OLIVIA faz à hora marcada. */
 import { randomUUID } from 'node:crypto'
-import type { Notice, Reminder, Repeat, Routine } from '../shared/types.ts'
-import { reminders, routines } from './db.ts'
+import type { Notice, Reminder, Repeat, Routine, Watch } from '../shared/types.ts'
+import { reminders, routines, watches } from './db.ts'
 
 export const REPEATS: readonly Repeat[] = ['', 'dia', 'semana', 'util']
 
@@ -43,6 +43,19 @@ export function addRoutine(name: string, prompt: string, time: string, days: num
   routines.save(routine)
   return routine
 }
+
+export function addWatch(what: string, hours: number): Watch {
+  if (!what.trim()) throw new Error('Falta dizer o que vigiar.')
+  // Cada verificação gasta um pedido ao modelo: no máximo uma por hora.
+  const watch = { id: randomUUID().slice(0, 8), what: what.trim().slice(0, 500), hours: Math.max(1, Math.round(hours) || 6), enabled: true, last: 0 }
+  watches.save(watch)
+  return watch
+}
+
+export const watchDue = (watch: Watch, now: number) => watch.enabled && now - watch.last >= watch.hours * 3_600_000
+
+/** A resposta de uma verificação, se a condição já se verifica. */
+export const alertFrom = (answer: string) => /^[\s*_#>]*ALERTA\b[:*\s]*([\s\S]*)/i.exec(answer)?.[1].replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#]/g, '').trim() ?? null
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
 
