@@ -3,7 +3,7 @@ import type { AppState, Conversation } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import type { View } from '../App.tsx'
 import { Icon } from './Icon.tsx'
-import { UpdateNotice } from './Update.tsx'
+import { UpdateButton, UpdateNotice } from './Update.tsx'
 
 interface Props {
   state: AppState
@@ -169,6 +169,7 @@ export function Sidebar({ state, view, onOpen, onNewChat, onRename, onPin, onDel
         >
           <Icon name="gear" />
         </button>
+        <UpdateButton />
       </nav>
     </aside>
   )

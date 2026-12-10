@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { UpdateStatus } from '../../shared/types.ts'
+import { Icon } from './Icon.tsx'
 
 /** Estado das atualizações; null no browser, onde não há atualizador. */
 function useUpdate() {
@@ -28,6 +29,41 @@ export function UpdateNotice() {
         </button>
       )}
     </div>
+  )
+}
+
+/** Botão do rodapé para procurar atualizações à mão, com a resposta por cima. */
+export function UpdateButton() {
+  const status = useUpdate()
+  const [asked, setAsked] = useState(false)
+  const done = status?.state === 'latest' || status?.state === 'error'
+  useEffect(() => {
+    if (!asked || !done) return
+    const timer = setTimeout(() => setAsked(false), 6000)
+    return () => clearTimeout(timer)
+  }, [asked, done])
+  if (!status) return null
+  const checking = status.state === 'checking'
+  return (
+    <>
+      <button
+        className={checking ? 'checking' : ''}
+        disabled={checking || status.state === 'downloading'}
+        onClick={() => {
+          setAsked(true)
+          void window.olivia!.update.check()
+        }}
+        title="Procurar atualizações"
+        aria-label="Procurar atualizações"
+      >
+        <Icon name="refresh" />
+      </button>
+      {asked && done && !status.version && (
+        <div className="checked" role="status">
+          {status.state === 'latest' ? `Já tens a versão mais recente (${status.current}).` : `Não consegui verificar: ${status.message}`}
+        </div>
+      )}
+    </>
   )
 }
 

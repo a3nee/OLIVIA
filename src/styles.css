@@ -197,6 +197,10 @@ article:hover .meta .dropdown > button, article:last-of-type .meta .dropdown > b
 .foot { flex: none; display: flex; gap: 6px; margin: 6px -8px 0; padding: 8px 8px 0; border-top: 1px solid var(--line); }
 .foot button { flex: 1; justify-content: center; padding: 9px; border-color: transparent; }
 .foot button .ico { width: 18px; height: 18px; }
+.foot { position: relative; }
+.foot .checking .ico { animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.checked { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); padding: 8px 10px; font-size: 12px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; }
 .foot button.active { background: var(--hover); border-color: var(--line-strong); }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .path { flex: 1; min-width: 0; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
