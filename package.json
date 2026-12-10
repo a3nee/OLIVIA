@@ -64,7 +64,7 @@
       "provider": "github",
       "owner": "a3nee",
       "repo": "OLIVIA",
-      "releaseType": "release"
+      "releaseType": "draft"
     }
   },
   "dependencies": {
