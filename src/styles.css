@@ -180,6 +180,9 @@ input[type=checkbox]:checked::after { background: #000; transform: translateX(13
 }
 
 .composer { position: relative; }
+.voice { padding: 0 6px 8px; font-size: 12px; color: var(--faint); }
+.mic.recording { color: #fff; background: var(--hover); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
 .menu.commands { left: 12px; right: 12px; }
 .menu.commands button { width: 100%; justify-content: flex-start; text-align: left; border: 0; padding: 5px 9px; }
 .menu.commands button[aria-selected=true] { background: var(--hover); }
@@ -191,10 +194,9 @@ article:hover .meta .dropdown > button, article:last-of-type .meta .dropdown > b
 .meta .dropdown .menu button { width: 100%; justify-content: space-between; border: 0; padding: 4px 9px; }
 .command input:first-child { flex: 0 0 140px; }
 
-.foot { flex: none; display: flex; flex-direction: column; gap: 2px; margin: 6px -8px 0; padding: 8px 8px 0; border-top: 1px solid var(--line); }
-.foot button { justify-content: flex-start; gap: 12px; width: 100%; padding: 7px 10px; border-color: transparent; text-align: left; line-height: 1.35; }
+.foot { flex: none; display: flex; gap: 6px; margin: 6px -8px 0; padding: 8px 8px 0; border-top: 1px solid var(--line); }
+.foot button { flex: 1; justify-content: center; padding: 9px; border-color: transparent; }
 .foot button .ico { width: 18px; height: 18px; }
-.foot button small { display: block; font-size: 11px; color: var(--faint); }
 .foot button.active { background: var(--hover); border-color: var(--line-strong); }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .path { flex: 1; min-width: 0; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }

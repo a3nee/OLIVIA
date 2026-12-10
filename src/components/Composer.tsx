@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AUTO, EFFORT_LABELS, type AppState, type Attachment, type Effort, type Mode, type Model } from '../../shared/types.ts'
 import type { Draft } from '../App.tsx'
+import { useDictation } from '../dictation.ts'
 import { Dropdown, type Option } from './Dropdown.tsx'
 import { Icon } from './Icon.tsx'
 
@@ -87,6 +88,20 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [busy, onStop])
+
+  const voice = useDictation(
+    (said) => {
+      setText((t) => (t.trim() ? `${t.trimEnd()} ${said}` : said))
+      area.current?.focus()
+    },
+    onError,
+  )
+  useEffect(() => {
+    if (voice.state !== 'recording') return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && voice.stop(true)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [voice])
 
   const submit = () => {
     if (busy || (!text.trim() && !files.length)) return
@@ -193,6 +208,15 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
           }
         }}
       />
+      {voice.state !== 'idle' && (
+        <div className="voice" role="status">
+          {voice.percent !== null
+            ? `A descarregar o modelo de voz (só da primeira vez, cerca de 600 MB)… ${voice.percent}%`
+            : voice.state === 'recording'
+              ? 'A ouvir… clica no quadrado para transcrever, Esc para cancelar.'
+              : 'A transcrever…'}
+        </div>
+      )}
       <div className="toolbar">
         <Dropdown
           bare
@@ -270,6 +294,16 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
             onChange={(e) => onChange({ effort: e as Effort })}
           />
         )}
+
+        <button
+          className={voice.state === 'recording' ? 'ghost mic recording' : 'ghost mic'}
+          onClick={() => (voice.state === 'recording' ? voice.stop() : void voice.start())}
+          disabled={voice.state === 'transcribing'}
+          title={voice.state === 'recording' ? 'Parar e transcrever' : 'Falar'}
+          aria-label={voice.state === 'recording' ? 'Parar e transcrever' : 'Falar'}
+        >
+          <Icon name={voice.state === 'recording' ? 'stop' : 'mic'} />
+        </button>
 
         {busy ? (
           <button className="send" onClick={onStop} title="Parar (Esc)" aria-label="Parar">

@@ -153,17 +153,21 @@ export function Sidebar({ state, view, onOpen, onNewChat, onRename, onPin, onDel
 
       <UpdateNotice />
       <nav className="foot">
-        <button className={view.kind === 'memory' ? 'active' : ''} onClick={() => onOpen({ kind: 'memory' })}>
+        <button
+          className={view.kind === 'memory' ? 'active' : ''}
+          onClick={() => onOpen({ kind: 'memory' })}
+          title="Memória"
+          aria-label="Memória"
+        >
           <Icon name="brain" />
-          <span>
-            Memória<small>O que sei sobre ti</small>
-          </span>
         </button>
-        <button className={view.kind === 'settings' ? 'active' : ''} onClick={() => onOpen({ kind: 'settings' })} title="Ctrl+,">
+        <button
+          className={view.kind === 'settings' ? 'active' : ''}
+          onClick={() => onOpen({ kind: 'settings' })}
+          title="Definições (Ctrl+,)"
+          aria-label="Definições"
+        >
           <Icon name="gear" />
-          <span>
-            Definições<small>Modelos, tokens e comandos</small>
-          </span>
         </button>
       </nav>
     </aside>
