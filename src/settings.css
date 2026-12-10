@@ -27,3 +27,19 @@ kbd { justify-self: start; padding: 2px 8px; font: 12px 'Cascadia Code', Consola
   .settings nav { width: 100%; flex-direction: row; overflow-x: auto; padding-top: 10px; }
   .settings nav button { white-space: nowrap; }
 }
+
+/* Plugins e Artifacts. */
+.panel.wide { max-width: 980px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.grid .card { background: var(--card); }
+.grid .card .link { align-self: flex-start; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+.grid label.check .spacer { font-weight: 600; }
+.tile { flex-direction: column; align-items: stretch; gap: 4px; padding: 10px; min-width: 0; text-align: left; border-color: var(--line); border-radius: 12px; }
+.tile pre, .tile img { height: 130px; width: 100%; margin: 0 0 4px; overflow: hidden; border-radius: 8px; background: var(--surface); object-fit: cover; }
+.tile pre { padding: 8px 10px; font: 10px/1.5 'Cascadia Code', Consolas, monospace; color: var(--muted); }
+.tile b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.preview { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.preview iframe { width: 100%; height: 65vh; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.preview img { max-width: 100%; max-height: 70vh; border-radius: 12px; }
+.preview pre { width: 100%; max-height: 70vh; overflow: auto; margin: 0; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font: 13px/1.6 'Cascadia Code', Consolas, monospace; }
+.group { display: flex; flex-direction: column; gap: 10px; }

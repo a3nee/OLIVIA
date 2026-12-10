@@ -13,7 +13,7 @@ import type { Settings } from '../shared/types.ts'
 const vault = () => mkdtempSync(join(tmpdir(), 'olivia-vault-'))
 const settings = (vaultPath: string): Settings => ({
   commands: [],
-  assistant: { pcControl: true, documentsFolder: '', googleClientId: '', phone: false, startup: false, importantSenders: '' },
+  assistant: { pcControl: true, documentsFolder: '', googleClientId: '', phone: false, startup: false, importantSenders: '', disabledPlugins: [], skills: [] },
   pxpipe: { enabled: false, path: '', port: 0 },
   providers: [], models: [], vaultPath, memoryFolder: 'Mem', autoMemory: true, userInstructions: '',
 })

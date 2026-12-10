@@ -78,6 +78,10 @@ Vive no Obsidian, em `Other Projects/OLIVIA/Memória do chat/`. Os modelos podem
 
 Se o `npm install` não trouxer o binário do Electron: `node node_modules/electron/install.js`.
 
+## Plugins e Artifacts
+
+Na barra lateral: **Plugins** liga e desliga o que a OLIVIA sabe fazer (Gmail, Calendar, Drive, GitHub, Notion, meteorologia, Wikipédia, Spotify, YouTube, Maps, WhatsApp e skills); **Artifacts** junta as páginas, o código e as imagens criados nas conversas, com pré-visualização isolada.
+
 ## Assistente
 
 Pede por escrito ou por voz; configura-se em **Definições**.

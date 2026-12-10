@@ -138,3 +138,58 @@ test('gera uma imagem, guarda-a e junta-a à resposta', async () => {
     setKey('nvidia', '')
   }
 })
+
+test('um plugin desligado deixa de ser usado', async () => {
+  const { getSettings, saveSettings } = await import('../server/config.ts')
+  const set = (disabledPlugins: string[]) => saveSettings({ ...getSettings(), assistant: { ...getSettings().assistant, disabledPlugins } })
+  set(['lembretes'])
+  assert.ok(!actionsNote('app').includes('- lembrete.criar'))
+  assert.equal((await runAction({ acao: 'lembrete.listar' }, 'app', false, yes)).ok, false)
+  set([])
+  assert.equal((await runAction({ acao: 'lembrete.listar' }, 'app', false, yes)).ok, true)
+})
+
+test('os artefactos são o que foi criado, sem os blocos da app', async () => {
+  const { artifactsFrom } = await import('../server/artifacts.ts')
+  const message = (role: string, content: string) => ({ id: role, role, content, createdAt: 1 }) as any
+  const reply = '```html\n<title>Loja</title>\n```\n```js\nx\n```\n```acao\n1\n2\n3\n4\n5\n6\n```\n```py\na\nb\nc\nd\ne\n```\n![Imagem gerada](/api/images/ab-1.jpg) ![x](http://fora/y.jpg)'
+  const found = artifactsFrom({ id: 'c', title: 't' }, [message('user', 'faz um site'), message('assistant', reply)])
+  assert.deepEqual(found.map((a) => a.kind), ['pagina', 'codigo', 'imagem'])
+  assert.equal(found[0].title, 'Loja')
+  assert.equal(found[2].content, '/api/images/ab-1.jpg')
+})
+
+test('as skills entram nas instruções e podem desligar-se', async () => {
+  const { getSettings, saveSettings } = await import('../server/config.ts')
+  assert.match(actionsNote('app'), /«Professor»/)
+  const used = await runAction({ acao: 'skill.usar', nome: 'professor' }, 'app', false, no)
+  assert.ok(used.ok && used.guide && /exemplo/.test(used.text))
+  saveSettings({ ...getSettings(), assistant: { ...getSettings().assistant, disabledPlugins: ['skill:professor'] } })
+  assert.ok(!actionsNote('app').includes('«Professor»'))
+  saveSettings({ ...getSettings(), assistant: { ...getSettings().assistant, disabledPlugins: [] } })
+})
+
+test('a meteorologia junta o local e a previsão', async () => {
+  const { weather } = await import('../server/services.ts')
+  const real = globalThis.fetch
+  globalThis.fetch = (async (url: string) =>
+    Response.json(
+      String(url).includes('geocoding')
+        ? { results: [{ name: 'Porto', country: 'Portugal', latitude: 41, longitude: -8 }] }
+        : {
+            current: { temperature_2m: 14, apparent_temperature: 13, precipitation: 0, wind_speed_10m: 9 },
+            daily: { time: ['2026-12-11'], temperature_2m_min: [8], temperature_2m_max: [16], precipitation_probability_max: [30] },
+          },
+    )) as typeof fetch
+  try {
+    assert.match(await weather('porto'), /Porto, Portugal[\s\S]*8 a 16 °C, chuva 30%/)
+  } finally {
+    globalThis.fetch = real
+  }
+})
+
+test('só apaga instaladores antigos', async () => {
+  const { staleInstallers } = await import('../server/versions.ts')
+  const files = ['OLIVIA-Setup-0.5.3.exe', 'OLIVIA-Setup-0.9.0.exe', 'OLIVIA-Setup-0.10.0.exe', 'outro.exe']
+  assert.deepEqual(staleInstallers(files, '0.9.0'), ['OLIVIA-Setup-0.5.3.exe', 'OLIVIA-Setup-0.9.0.exe'])
+})

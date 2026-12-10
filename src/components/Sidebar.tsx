@@ -120,6 +120,12 @@ export function Sidebar({ state, view, voiceOn, onVoice, onOpen, onNewChat, onRe
         <input id="search" placeholder="Procurar" value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
 
+      {(['plugins', 'artifacts'] as const).map((kind) => (
+        <button key={kind} className={view.kind === kind ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind })}>
+          <Icon name={kind === 'plugins' ? 'plug' : 'shapes'} /> {kind === 'plugins' ? 'Plugins' : 'Artifacts'}
+        </button>
+      ))}
+
       <div className="scroll">
         <h4>
           Projetos

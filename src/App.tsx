@@ -5,14 +5,16 @@ import { Chat, type Spoken } from './components/Chat.tsx'
 import { Icon } from './components/Icon.tsx'
 import { MemoryPanel } from './components/MemoryPanel.tsx'
 import { ProjectEditor } from './components/ProjectEditor.tsx'
-import { SettingsPanel } from './components/SettingsPanel.tsx'
+import { SettingsPanel, type SettingsTab } from './components/SettingsPanel.tsx'
+import { PluginsPanel } from './components/PluginsPanel.tsx'
+import { ArtifactsPanel } from './components/ArtifactsPanel.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { VoiceBar } from './components/VoiceBar.tsx'
 import { useVoiceMode } from './voice.ts'
 import { speak } from './speech.ts'
 import type { Notice } from '../shared/types.ts'
 
-export type View = { kind: 'chat'; id: string | null } | { kind: 'settings' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
+export type View = { kind: 'chat'; id: string | null } | { kind: 'settings'; tab?: SettingsTab } | { kind: 'plugins' } | { kind: 'artifacts' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
 
 /** Definições da próxima conversa, antes de ela existir. */
 export type Draft = Pick<Conversation, 'projectId' | 'modelId' | 'effort' | 'mode' | 'useMemory' | 'web'>
@@ -165,11 +167,21 @@ export function App() {
         )}
         {view.kind === 'settings' && (
           <SettingsPanel
+            initialTab={view.tab}
             settings={state.settings}
             onChange={(settings: Settings) => setState((s) => s && { ...s, settings })}
             onError={setError}
           />
         )}
+        {view.kind === 'plugins' && (
+          <PluginsPanel
+            settings={state.settings}
+            onChange={(settings: Settings) => setState((s) => s && { ...s, settings })}
+            onConfigure={(tab) => go({ kind: 'settings', tab })}
+            onError={setError}
+          />
+        )}
+        {view.kind === 'artifacts' && <ArtifactsPanel onOpen={(id) => go({ kind: 'chat', id })} onError={setError} />}
         {view.kind === 'memory' && <MemoryPanel onError={setError} />}
         {view.kind === 'project' && (
           <ProjectEditor

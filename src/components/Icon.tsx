@@ -1,6 +1,8 @@
 /** Ícones de linha, a uma só cor. */
 const PATHS = {
   plus: 'M12 5v14M5 12h14',
+  plug: 'M9 3v5M15 3v5M7 8h10v3a5 5 0 01-10 0zM12 16v5',
+  shapes: 'M12 3l4.5 7.5h-9zM4 14h6v6H4zM17 14a3 3 0 100 6 3 3 0 000-6z',
   mic: 'M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3zM6 11a6 6 0 0012 0M12 17v4',
   refresh: 'M20 12a8 8 0 11-2.34-5.66M20 4v5h-5',
   voice: 'M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4',

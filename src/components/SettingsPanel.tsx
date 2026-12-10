@@ -19,6 +19,8 @@ const TABS = [
   { id: 'memoria', label: 'Memória', icon: 'file', about: 'O que os modelos sabem sobre ti e os teus pedidos guardados.' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName; about: string }[]
 
+export type SettingsTab = (typeof TABS)[number]['id']
+
 const THEMES: { id: Theme; label: string }[] = [
   { id: 'claro', label: 'Claro' },
   { id: 'escuro', label: 'Escuro' },
@@ -60,13 +62,14 @@ const SHORTCUTS = [
 ]
 
 interface Props {
+  initialTab?: SettingsTab
   settings: Settings
   onChange: (settings: Settings) => void
   onError: (message: string) => void
 }
 
-export function SettingsPanel({ settings, onChange, onError }: Props) {
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('geral')
+export function SettingsPanel({ initialTab, settings, onChange, onError }: Props) {
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'geral')
   const current = TABS.find((t) => t.id === tab)!
   const save = async (next: Settings) => {
     onChange(next)

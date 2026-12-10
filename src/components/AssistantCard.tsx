@@ -214,7 +214,7 @@ export function AssistantCard({ settings, save, onError, section }: Props) {
         ) : (
           <>
             <small className="hint">
-              Uma vez só: em console.cloud.google.com cria um projeto, ativa a «Gmail API» e a «Google Calendar API», configura o ecrã
+              Uma vez só: em console.cloud.google.com cria um projeto, ativa a «Gmail API», a «Google Calendar API» e a «Google Drive API», configura o ecrã
               de consentimento (junta o teu e-mail aos utilizadores de teste) e cria um «ID de cliente OAuth» do tipo «Aplicação para
               computador». Cola aqui o ID e o segredo. Enquanto o projeto estiver em teste, a Google pede para ligar outra vez ao fim
               de 7 dias; publicar a app no ecrã de consentimento evita isso.

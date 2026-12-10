@@ -94,6 +94,30 @@ export interface AssistantSettings {
   startup: boolean
   /** Endereços, domínios ou nomes cujos e-mails valem um aviso. */
   importantSenders: string
+  /** Capacidades desligadas na página Plugins. */
+  disabledPlugins: string[]
+  /** Skills criadas pela pessoa. */
+  skills: Skill[]
+}
+
+export interface Skill {
+  id: string
+  name: string
+  /** Quando usar. */
+  about: string
+  instructions: string
+}
+
+export interface Artifact {
+  id: string
+  kind: 'pagina' | 'codigo' | 'imagem'
+  language: string
+  /** O código, ou o endereço da imagem. */
+  content: string
+  title: string
+  conversationId: string
+  conversationTitle: string
+  createdAt: number
 }
 
 export type Repeat = '' | 'dia' | 'semana' | 'util'
@@ -142,6 +166,9 @@ export interface AssistantState {
   hasGoogleSecret: boolean
   /** Endereços para abrir no telemóvel, quando ligado. */
   phoneLinks: string[]
+  builtinSkills: Skill[]
+  /** Serviços com código de acesso guardado. */
+  tokens: { github: boolean; notion: boolean }
 }
 
 export interface Project {

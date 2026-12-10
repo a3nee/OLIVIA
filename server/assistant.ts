@@ -1,12 +1,13 @@
 /** Rotas do assistente (lembretes, rotinas, Google) e o relógio que as faz correr. */
 import { randomUUID } from 'node:crypto'
 import { AUTO, type AssistantState, type Conversation, type Routine, type Watch } from '../shared/types.ts'
-import type { Source } from './actions.ts'
+import { pluginOn, type Source } from './actions.ts'
 import { send } from './chat.ts'
 import { getKey, getSettings, setKey } from './config.ts'
 import { conversations, reminders, routines, seen, watches } from './db.ts'
 import { candidatesFor } from './router.ts'
 import * as google from './google.ts'
+import { BUILTIN_SKILLS } from './skills.ts'
 import { phoneLinks, syncPhone } from './phone.ts'
 import { addReminder, addRoutine, addWatch, alertFrom, notify, parseDate, REPEATS, takeNotices, tick, watchDue } from './schedule.ts'
 
@@ -71,7 +72,7 @@ let watching = false
 /** Uma de cada vez, para não gastar a subscrição em paralelo. */
 async function checkWatches() {
   const watch = watches.list().find((w) => watchDue(w, Date.now()))
-  if (watching || !watch) return
+  if (watching || !watch || !pluginOn('vigiar')) return
   watching = true
   const checked = { ...watch, last: Date.now() }
   watches.save(checked)
@@ -85,7 +86,7 @@ let mailChecked = 0
 /** Avisa dos e-mails das pessoas escolhidas. Não passa por nenhum modelo. */
 async function checkMail() {
   const senders = google.senderList(getSettings().assistant.importantSenders)
-  if (!senders.length || !google.connected() || Date.now() - mailChecked < 2 * 60_000) return
+  if (!senders.length || !pluginOn('gmail') || !google.connected() || Date.now() - mailChecked < 2 * 60_000) return
   mailChecked = Date.now()
   const known = new Set(seen.list().map((m) => m.id))
   for (const id of await google.unreadFrom(senders)) {
@@ -120,6 +121,8 @@ const state = (): AssistantState => ({
   googleConnected: google.connected(),
   hasGoogleSecret: Boolean(getKey('google_secret')),
   phoneLinks: phoneLinks(),
+  builtinSkills: BUILTIN_SKILLS,
+  tokens: { github: Boolean(getKey('github')), notion: Boolean(getKey('notion')) },
 })
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -151,6 +154,11 @@ export async function assistantApi(method: string, id: string, item: string, inp
     else if (method === 'PATCH' && current) watches.save({ ...current, enabled: input.enabled === true, last: 0 })
     else if (method === 'DELETE' && item) watches.remove(item)
     else return
+    return state()
+  }
+
+  if (id === 'token' && method === 'PUT' && (item === 'github' || item === 'notion')) {
+    setKey(item, str(input.token).trim())
     return state()
   }
 

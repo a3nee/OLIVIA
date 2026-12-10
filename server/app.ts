@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { EFFORTS, type Conversation, type Project, type Settings, MODES } from '../shared/types.ts'
+import { artifactsFrom } from './artifacts.ts'
 import { assistantApi, startAssistant } from './assistant.ts'
 import { host } from './host.ts'
 import { IMAGES } from './images.ts'
@@ -135,6 +136,11 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       else await (await import('./piper.ts')).prepare()
       return json(res, {})
     }
+  }
+
+  if (resource === 'artifacts' && method === 'GET') {
+    const all = conversations.list().flatMap((c) => artifactsFrom(c, messages.list(c.id)))
+    return json(res, all.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200))
   }
 
   if (resource === 'images' && method === 'GET') {

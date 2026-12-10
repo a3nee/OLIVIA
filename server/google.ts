@@ -9,6 +9,7 @@ const SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.send',
   'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/drive.readonly',
 ].join(' ')
 
 let login: { state: string; verifier: string; redirect: string } | undefined
@@ -67,7 +68,8 @@ export async function finishLogin(code: string, state: string) {
   setKey('google_refresh', data.refresh_token)
 }
 
-async function call(url: string, init?: { method: string; body: unknown }): Promise<any> {
+/** Um pedido autorizado à Google. */
+export async function googleFetch(url: string, init?: { method: string; body: unknown }): Promise<Response> {
   if (!connected()) throw new Error('A conta Google não está ligada.')
   if (!access || access.until < Date.now()) await token({ grant_type: 'refresh_token', refresh_token: getKey('google_refresh') })
   const res = await fetch(url, {
@@ -76,10 +78,15 @@ async function call(url: string, init?: { method: string; body: unknown }): Prom
     body: init && JSON.stringify(init.body),
     signal: AbortSignal.timeout(20_000),
   })
-  const data: any = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(`A Google respondeu ${res.status}: ${data.error?.message ?? 'erro'}`)
-  return data
+  if (!res.ok) {
+    const data: any = await res.json().catch(() => ({}))
+    throw new Error(`A Google respondeu ${res.status}: ${data.error?.message ?? 'erro'}`)
+  }
+  return res
 }
+
+const call = async (url: string, init?: { method: string; body: unknown }): Promise<any> =>
+  (await googleFetch(url, init)).json()
 
 const MAIL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages'
 const header = (message: any, name: string) => message.payload.headers.find((h: any) => h.name.toLowerCase() === name)?.value ?? ''

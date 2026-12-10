@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { EFFORTS, type Effort, type Model, type Provider, type Settings } from '../shared/types.ts'
+import { EFFORTS, type Effort, type Model, type Provider, type Settings, type Skill } from '../shared/types.ts'
 
 export const DATA_DIR = process.env.OLIVIA_DATA ?? join(import.meta.dirname, '..', 'data')
 mkdirSync(DATA_DIR, { recursive: true })
@@ -73,7 +73,7 @@ const defaultCommands = () => [
   { name: 'email', prompt: 'Escreve um email claro e educado sobre o seguinte:' },
 ]
 
-const assistantDefaults = () => ({ pcControl: true, documentsFolder: '', googleClientId: '', phone: false, startup: true, importantSenders: '' })
+const assistantDefaults = () => ({ pcControl: true, documentsFolder: '', googleClientId: '', phone: false, startup: true, importantSenders: '', disabledPlugins: [] as string[], skills: [] as Skill[] })
 
 function defaults(): Settings {
   const vault = join(homedir(), 'Documents', 'MainBrain')
