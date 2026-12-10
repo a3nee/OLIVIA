@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { EFFORTS, type Model, type Provider, type Settings } from '../../shared/types.ts'
 import { api } from '../api.ts'
+import { AssistantCard } from './AssistantCard.tsx'
 import { CommandsCard } from './CommandsCard.tsx'
 import { FolderButton } from './FolderButton.tsx'
 import { PxpipeCard } from './PxpipeCard.tsx'
 import { UpdateCard } from './Update.tsx'
+import { VoiceCard } from './VoiceCard.tsx'
 
 interface Props {
   settings: Settings
@@ -90,6 +92,11 @@ export function SettingsPanel({ settings, onChange, onError }: Props) {
         <button>Adicionar</button>
       </form>
 
+      <AssistantCard settings={settings} save={save} onError={onError} />
+
+      <h3>Voz</h3>
+      <VoiceCard settings={settings} save={save} onChange={onChange} onError={onError} />
+
       <h3>Tokens</h3>
       <PxpipeCard value={settings.pxpipe} onChange={(pxpipe) => save({ ...settings, pxpipe })} />
 
@@ -122,7 +129,7 @@ export function SettingsPanel({ settings, onChange, onError }: Props) {
 
       <h3>Atalhos</h3>
       <p className="hint">Ctrl+N nova conversa · Ctrl+K procurar · Ctrl+B barra lateral · Ctrl+, definições · Esc parar a resposta · Ctrl+Alt+O
-        mostrar ou esconder a OLIVIA</p>
+        mostrar ou esconder a OLIVIA · Ctrl+Alt+Espaço falar sem dizer «Olivia»</p>
     </div>
     </>
   )

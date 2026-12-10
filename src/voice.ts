@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { api } from './api.ts'
 import { createSegmenter } from './segmenter.ts'
-import { speak, spokenPart, stopSpeaking } from './speech.ts'
+import { createSpeaker, stopSpeaking, type Speaker } from './speech.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
 import type { VadReply } from './vad.worker.ts'
 import { isDismissal, matchWake, seemsUnfinished } from './wake.ts'
@@ -25,8 +26,17 @@ function beep() {
   tone.stop(context.currentTime + 0.15)
 }
 
+/** Uma resposta longa é lida até aqui; o resto fica no ecrã. */
+const MAX_SPOKEN = 600
+
+const plain = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
 /** Fica à escuta de "Olivia, …", pede a resposta e lê-a em voz alta. */
-export function useVoiceMode(ask: (text: string) => Promise<string | null>, onError: (message: string) => void) {
+export function useVoiceMode(
+  ask: (text: string, onText: (partial: string) => void) => Promise<string | null>,
+  onError: (message: string) => void,
+) {
   const [enabled, setEnabled] = useState(() => localStorage.getItem('voice') === 'on')
   const [state, setState] = useState<VoiceState>('off')
   const [heard, setHeard] = useState('')
@@ -36,12 +46,28 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
 
   useEffect(() => onModelProgress(setPercent), [])
 
+  /** Atalho global: ouve o próximo pedido sem ser preciso dizer «Olivia». */
+  const listen = useRef({ wanted: false, now: () => {} })
+  useEffect(
+    () =>
+      window.olivia?.onListen(() => {
+        listen.current.wanted = true
+        setEnabled(true)
+        listen.current.now()
+      }),
+    [],
+  )
+
   useEffect(() => {
     localStorage.setItem('voice', enabled ? 'on' : 'off')
     if (!enabled) return setState('off')
 
     let alive = true
     let busy = false
+    // O que já disse desta resposta. Desde que começa a falar até acabar o pedido fica à
+    // escuta, mesmo depois de calada, para não perder o resto da frase de quem interrompeu.
+    let saying: (() => string) | undefined
+    let next = ''
     let awakeUntil = 0
     let answeredAt = 0
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -63,33 +89,75 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
       if (alive) setState('awake')
     }
 
+    /** O microfone apanhou a própria voz dela? */
+    const isEcho = (text: string) => Boolean(saying && plain(saying()).includes(plain(text)))
+
+    let ready = false
+    listen.current.now = () => {
+      if (!ready || !listen.current.wanted) return
+      listen.current.wanted = false
+      // Enquanto responde, o atalho serve para a calar.
+      if (busy) return stopSpeaking()
+      beep()
+      wake()
+    }
+
     const answer = async (command: string) => {
       busy = true
       clearTimeout(timer)
       setState('thinking')
-      const reply = await latest.current.ask(command)
+      let finished = () => {}
+      const spoke = new Promise<void>((done) => (finished = done))
+      let speaker: Speaker | undefined
+      const voice = () =>
+        (speaker ??= createSpeaker(
+          () => {
+            answeredAt = Date.now()
+            finished()
+          },
+          (said) => {
+            saying = said
+            if (alive) setState('speaking')
+          },
+          MAX_SPOKEN,
+        ))
+      const reply = await latest.current.ask(command, (partial) => alive && voice().add(partial))
       if (!alive) return
-      if (reply) {
-        setState('speaking')
-        await new Promise<void>((done) => speak(spokenPart(reply), done))
-      }
+      if (reply) voice().end(reply)
+      else speaker?.end('')
+      if (speaker) await spoke
       if (!alive) return
       busy = false
-      answeredAt = Date.now()
+      saying = undefined
       setHeard('')
       reset()
+      // O que foi pedido ao interromper segue agora.
+      const pending = next
+      next = ''
+      if (pending) run(pending)
     }
+
+    const run = (command: string) =>
+      void answer(command).catch((e) => latest.current.onError(`Modo de voz: ${e.message}`))
 
     const handle = async (heardText: Promise<string>, startedAt: number) => {
       const text = await heardText
-      // O que foi dito antes da última resposta já não conta.
-      if (!alive || busy || !text || startedAt < answeredAt) return
+      if (!alive || !text) return
       if (INVENTED.test(text.normalize('NFD').replace(/\p{M}/gu, ''))) return
       const called = matchWake(text)
+      // O que foi dito antes da última resposta só conta se a chamou pelo nome.
+      if (called === null && (busy || startedAt < answeredAt)) return
       const command = called ?? (startedAt < awakeUntil ? text : null)
-      if (command === null) return
+      if (command === null || isEcho(text)) return
+      // Enquanto pensa não aceita pedidos; depois de começar a falar, o nome cala-a.
+      if (busy && !saying) return
       // Só se mostra o que lhe foi dirigido.
       setHeard(text)
+      if (busy) {
+        stopSpeaking()
+        if (command && !isDismissal(command)) next = command
+        return
+      }
       if (!command) {
         beep()
         void window.olivia?.show()
@@ -98,7 +166,7 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
       reset()
       if (isDismissal(command)) return
       void window.olivia?.show()
-      await answer(command)
+      run(command)
     }
 
     const segmenter = createSegmenter<Promise<string>>(
@@ -115,7 +183,10 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
           (said) => {
             verdict(seemsUnfinished(said))
             // Vai mostrando o que apanhou, só quando é para ela.
-            if (alive && !busy && (matchWake(said) !== null || Date.now() < awakeUntil)) setHeard(said)
+            const called = matchWake(said)
+            // Chamada a meio da fala: cala-se logo, sem esperar pelo fim da frase.
+            if (alive && saying && called !== null && !isEcho(said)) stopSpeaking()
+            if (alive && !busy && (called !== null || Date.now() < awakeUntil)) setHeard(said)
           },
           () => verdict(false),
         )
@@ -139,16 +210,16 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
         vad.onmessage = ({ data }: MessageEvent<VadReply>) => {
           if (data.type === 'ready') ready()
           else if (data.type === 'error') failed(new Error(data.message))
-          else if (!busy) segmenter.push(data.frame, data.speech)
+          else if (!busy || saying) segmenter.push(data.frame, data.speech)
         }
       })
       await context.audioWorklet.addModule('/mic.js')
       if (!alive) return release()
       const node = new AudioWorkletNode(context, 'mic', { numberOfOutputs: 0 })
       let deaf = false
-      // Enquanto responde não ouve, para não responder a si própria.
+      // Enquanto pensa não ouve. Enquanto fala ouve, mas só reage ao nome (o eco é cancelado pelo browser).
       node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-        if (busy) {
+        if (busy && !saying) {
           if (!deaf) vad.postMessage({ reset: true })
           deaf = true
           return segmenter.reset()
@@ -158,7 +229,12 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
       }
       context.createMediaStreamSource(stream).connect(node)
       setState('listening')
+      ready = true
+      listen.current.now()
     }
+    // Prepara já a voz, para a primeira resposta não esperar por ela.
+    void api('voice/prepare', 'POST').catch(() => {})
+
     start().catch((e) => {
       if (!alive) return
       latest.current.onError(`Não consegui ligar o modo de voz: ${e.message}`)
@@ -167,12 +243,15 @@ export function useVoiceMode(ask: (text: string) => Promise<string | null>, onEr
 
     return () => {
       alive = false
+      listen.current.now = () => {}
       clearTimeout(timer)
       release()
       stopSpeaking()
       setHeard('')
     }
   }, [enabled])
+
+  useEffect(() => window.olivia?.voiceState(state), [state])
 
   return { enabled, state, heard, percent, toggle: () => setEnabled((on) => !on), interrupt: stopSpeaking }
 }

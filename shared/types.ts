@@ -10,7 +10,9 @@ export const EFFORT_LABELS: Record<Effort, string> = {
 }
 
 /** chat = sem acesso ao PC; read = lê a pasta do projeto; edit = lê e altera. */
-export type Mode = 'chat' | 'read' | 'edit'
+/** Acesso ao computador: nenhum, pedir antes de agir, agir sozinho, ou tudo sem perguntar. */
+export type Mode = 'chat' | 'ask' | 'auto' | 'full'
+export const MODES: readonly Mode[] = ['chat', 'ask', 'auto', 'full']
 
 /** modelId especial: a app escolhe o modelo e o esforço para cada mensagem. */
 export const AUTO = 'auto'
@@ -74,6 +76,57 @@ export interface Settings {
   memoryFolder: string
   autoMemory: boolean
   userInstructions: string
+  /** Região do Azure Speech, para a voz Raquel. A chave fica à parte, como as outras. */
+  azureRegion?: string
+  hasAzureKey?: boolean
+  assistant: AssistantSettings
+}
+
+export interface AssistantSettings {
+  /** Abrir aplicações, mexer no som e bloquear o computador. */
+  pcControl: boolean
+  /** Pasta onde procurar documentos. */
+  documentsFolder: string
+  googleClientId: string
+  /** Falar com a OLIVIA pelo telemóvel, na rede de casa. */
+  phone: boolean
+}
+
+export type Repeat = '' | 'dia' | 'semana' | 'util'
+
+export interface Reminder {
+  id: string
+  text: string
+  at: number
+  repeat: Repeat
+}
+
+export interface Routine {
+  id: string
+  name: string
+  prompt: string
+  /** HH:MM */
+  time: string
+  /** 0 = domingo */
+  days: number[]
+  enabled: boolean
+  /** Último dia em que correu. */
+  last: string
+}
+
+/** Aviso à pessoa: um lembrete ou o resultado de uma rotina. */
+export interface Notice {
+  title: string
+  text: string
+}
+
+export interface AssistantState {
+  reminders: Reminder[]
+  routines: Routine[]
+  googleConnected: boolean
+  hasGoogleSecret: boolean
+  /** Endereços para abrir no telemóvel, quando ligado. */
+  phoneLinks: string[]
 }
 
 export interface Project {
@@ -127,6 +180,7 @@ export type StreamEvent =
   | { type: 'delta'; text: string }
   | { type: 'route'; label: string }
   | { type: 'activity'; text: string }
+  | { type: 'permission'; id: string; tool: string; detail: string }
   | { type: 'done'; message: Message; conversation: Conversation }
 
 export interface AppState {

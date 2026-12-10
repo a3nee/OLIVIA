@@ -3,13 +3,16 @@ import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
-import { EFFORTS, type Conversation, type Project, type Settings } from '../shared/types.ts'
-import { send } from './chat.ts'
-import { addSuggestedModels, getSettings, saveSettings, setKey } from './config.ts'
+import { EFFORTS, type Conversation, type Project, type Settings, MODES } from '../shared/types.ts'
+import { assistantApi, startAssistant } from './assistant.ts'
+import { finishLogin } from './google.ts'
+import { syncPhone } from './phone.ts'
+import { answerPermission, send } from './chat.ts'
+import { addSuggestedModels, getKey, getSettings, saveSettings, setKey } from './config.ts'
 import { conversations, messages, projects } from './db.ts'
 import { createProjectFolder, exportConversation, listNotes, projectFolder, saveNote } from './memory.ts'
 import { pxpipeStatus } from './pxpipe.ts'
-import { synthesize } from './tts.ts'
+import { azureSpeech, synthesize } from './tts.ts'
 import { findCli } from './providers/process.ts'
 import { listRemoteModels } from './providers/openai.ts'
 
@@ -72,14 +75,13 @@ function conversationFrom(input: any, current: Conversation): Conversation {
     projectId: typeof projectId === 'string' && projects.get(projectId) ? projectId : null,
     modelId: str(input.modelId, current.modelId),
     effort: EFFORTS.includes(input.effort) ? input.effort : current.effort,
-    mode: ['chat', 'read', 'edit'].includes(input.mode) ? input.mode : current.mode,
+    mode: MODES.includes(input.mode) ? input.mode : current.mode,
     useMemory: typeof input.useMemory === 'boolean' ? input.useMemory : current.useMemory,
     web: typeof input.web === 'boolean' ? input.web : current.web,
     pinned: typeof input.pinned === 'boolean' ? input.pinned : current.pinned,
   }
-  // Mudar de projeto muda a pasta: o acesso a ficheiros tem de ser reativado.
+  // Mudar de projeto muda a pasta: o acesso tem de ser escolhido outra vez.
   if (next.projectId !== current.projectId && input.mode === undefined) next.mode = 'chat'
-  if (!next.projectId) next.mode = 'chat'
   return next
 }
 
@@ -103,9 +105,52 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   if (resource === 'speak' && method === 'POST') {
     const text = str((await body(req)).text).trim().slice(0, 5000)
     if (!text) throw new HttpError(400, 'Nada para ler')
-    const audio = await synthesize(text)
-    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': audio.length })
+    const { audio, type } = await synthesize(text, { key: getKey('azure'), region: getSettings().azureRegion ?? 'westeurope' })
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': audio.length })
     return res.end(audio)
+  }
+
+  if (resource === 'permissions' && id && method === 'POST') {
+    answerPermission(id, (await body(req)).allow === true)
+    return json(res, {})
+  }
+
+  if (resource === 'voice') {
+    if (id === 'key' && method === 'PUT') {
+      setKey('azure', str((await body(req)).key).trim())
+      return json(res, getSettings())
+    }
+    // Ao ligar o modo de voz: descarrega e carrega a voz sem fazer esperar.
+    if (id === 'prepare' && method === 'POST') {
+      void import('./piper.ts').then((p) => p.prepare()).catch((e) => console.warn('Voz local indisponível:', e.message))
+      return json(res, {})
+    }
+    // Testa a chave: aqui um erro não passa para a voz de reserva.
+    if (id === 'test' && method === 'POST') {
+      const azure = { key: getKey('azure'), region: getSettings().azureRegion ?? 'westeurope' }
+      if (azure.key) await azureSpeech('Olá.', azure)
+      // Sem chave: espera que a voz local esteja pronta.
+      else await (await import('./piper.ts')).prepare()
+      return json(res, {})
+    }
+  }
+
+  if (resource === 'assistant') {
+    // A Google devolve aqui a pessoa depois de ela autorizar.
+    if (id === 'callback' && method === 'GET') {
+      const query = new URL(req.url!, 'http://localhost').searchParams
+      let message = 'Conta Google ligada. Podes fechar esta página.'
+      try {
+        await finishLogin(query.get('code') ?? '', query.get('state') ?? '')
+      } catch (e) {
+        message = (e as Error).message
+      }
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+      return res.end(message)
+    }
+    const input = method === 'GET' ? {} : await body(req)
+    const result = await assistantApi(method!, id, action, input, req.headers.host!)
+    if (result !== undefined) return json(res, result)
   }
 
   if (resource === 'search' && method === 'POST') {
@@ -128,6 +173,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     const input = (await body(req)) as Settings
     if (!Array.isArray(input.providers) || !Array.isArray(input.models)) throw new HttpError(400, 'Definições inválidas')
     saveSettings({ ...getSettings(), ...input })
+    syncPhone()
     return json(res, getSettings())
   }
 
@@ -257,6 +303,7 @@ export function startServer(port: number): Promise<number> {
     server.listen(port, '127.0.0.1', () => {
       const actual = (server.address() as AddressInfo).port
       HOSTS.add(`127.0.0.1:${actual}`).add(`localhost:${actual}`)
+      startAssistant()
       done(actual)
     })
   })

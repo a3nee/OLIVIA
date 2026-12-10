@@ -31,6 +31,8 @@ button.ghost.on { color: var(--text); border-color: var(--line-strong); }
 button.link { border: 0; padding: 0 4px; color: var(--muted); }
 button.link:hover:not(:disabled) { background: none; color: var(--text); }
 button.danger { color: var(--danger); }
+select { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; }
+input[type=datetime-local], input[type=time] { color-scheme: dark; }
 input:not([type=checkbox]), textarea {
   background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; min-width: 0;
 }
@@ -48,6 +50,9 @@ input:not([type=checkbox]):focus, textarea:focus { border-color: var(--line-stro
 .app { display: flex; height: 100dvh; overflow: hidden; }
 main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex: none; margin: 56px 16px -48px; position: relative; z-index: 5; background: var(--bg); padding: 6px 8px 6px 14px; border: 1px solid #4a2426; border-radius: 10px; color: var(--danger); white-space: pre-wrap; }
+
+.banner.info { color: var(--text); border-color: var(--line-strong); }
+.banner.info + .banner.info { margin-top: 104px; }
 
 .bar { display: flex; gap: 10px; align-items: center; flex: none; height: 48px; padding: 0 14px 0 20px; border-bottom: 1px solid var(--line); }
 .bar strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
@@ -113,18 +118,6 @@ article button.edit { border: 0; padding: 2px 4px; color: var(--faint); }
 @keyframes pulse { to { opacity: .15; } }
 @media (prefers-reduced-motion: reduce) { .typing { animation: none; } * { transition: none !important; } }
 
-article h1 { font-size: 20px; }
-article h2 { font-size: 17px; }
-article h3 { font-size: 15px; }
-article h1, article h2, article h3 { font-weight: 600; margin: 22px 0 8px; }
-article a { color: var(--text); text-underline-offset: 3px; }
-article blockquote { margin: 0; padding-left: 14px; border-left: 2px solid var(--line-strong); color: var(--muted); }
-article table { border-collapse: collapse; display: block; overflow-x: auto; }
-article th, article td { border-bottom: 1px solid var(--line); padding: 6px 18px 6px 0; text-align: left; }
-article :not(pre) > code { background: var(--raised); border-radius: 5px; padding: 1px 5px; font-size: .9em; }
-.code { position: relative; }
-.code button { position: absolute; right: 8px; top: 8px; font-size: 12px; padding: 1px 9px; color: var(--muted); background: var(--surface); }
-.code pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 13px/1.6 'Cascadia Code', Consolas, monospace; }
 /* Código em tons de cinzento. */
 .hljs-comment, .hljs-quote { color: #666; font-style: italic; }
 .hljs-keyword, .hljs-selector-tag, .hljs-title, .hljs-section, .hljs-name { color: #fff; font-weight: 600; }
@@ -187,6 +180,15 @@ input[type=checkbox]:checked::after { background: #000; transform: translateX(13
 .voicebar .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--faint); }
 .voicebar.listening .dot, .voicebar.awake .dot { background: #fff; animation: pulse 1.6s ease-in-out infinite; }
 main { position: relative; }
+.permission { margin: 10px 0; }
+.permission pre { max-height: 180px; overflow: auto; margin: 8px 0; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+.permission .row { flex-wrap: wrap; }
+.questions { display: flex; flex-direction: column; gap: 14px; margin: 10px 0; padding: 14px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; font-family: inherit; white-space: normal; }
+.questions fieldset { border: 0; margin: 0; padding: 0; }
+.questions legend { margin-bottom: 6px; font-weight: 600; }
+.questions .options { display: flex; flex-wrap: wrap; gap: 6px; }
+.questions .options button[aria-pressed='true'] { background: #fff; color: #000; border-color: #fff; }
+.questions input { width: 100%; margin-top: 6px; }
 .voice { padding: 0 6px 8px; font-size: 12px; color: var(--faint); }
 .mic.recording { color: #fff; background: var(--hover); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .45; } }

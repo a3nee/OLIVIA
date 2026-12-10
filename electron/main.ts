@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, shell, Tray } from 'electron'
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, screen, shell, Tray } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startUpdates } from './updates.ts'
@@ -13,11 +13,65 @@ async function startBackend() {
   // Só depois de definir a pasta de dados é que o servidor pode ser carregado.
   const { startServer } = await import('../server/app.ts')
   const { stopPxpipe } = await import('../server/pxpipe.ts')
+  const { host } = await import('../server/host.ts')
+  host.captureScreen = captureScreen
   app.on('will-quit', stopPxpipe)
   // A porta fixa mantém as preferências da interface; se estiver ocupada, usa outra.
   const port = await startServer(4747).catch(() => startServer(0))
   origin = `http://127.0.0.1:${port}`
 }
+
+/** O ecrã onde está o rato. */
+async function captureScreen() {
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1200 } })
+  const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0]
+  if (!source) throw new Error('Não consegui capturar o ecrã.')
+  return `data:image/jpeg;base64,${source.thumbnail.toJPEG(80).toString('base64')}`
+}
+
+/** Um ponto no canto do ecrã que mostra se está a ouvir, a pensar ou a falar. */
+let mini: BrowserWindow | undefined
+let voiceState = 'off'
+const COLORS: Record<string, string> = { starting: '#555', listening: '#888', awake: '#4ade80', thinking: '#facc15', speaking: '#60a5fa' }
+
+function updateMini() {
+  const wanted = voiceState !== 'off' && !window?.isFocused()
+  if (!wanted) return mini?.hide()
+  if (!mini || mini.isDestroyed()) {
+    const { x, y, width, height } = screen.getPrimaryDisplay().workArea
+    mini = new BrowserWindow({
+      width: 44,
+      height: 44,
+      x: x + width - 60,
+      y: y + height - 60,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      focusable: false,
+      show: false,
+    })
+    // Arrastável pela borda; carregar no centro abre a OLIVIA.
+    const page = `<body style="margin:0;-webkit-app-region:drag;display:grid;place-items:center;height:100vh"><a href="olivia:open" title="OLIVIA" style="-webkit-app-region:no-drag;width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 8px #000"></a></body>`
+    mini.webContents.on('will-navigate', (event) => {
+      event.preventDefault()
+      showWindow()
+    })
+    mini.webContents.on('did-finish-load', updateMini)
+    void mini.loadURL(`data:text/html,${encodeURIComponent(page)}`)
+  }
+  const color = COLORS[voiceState] ?? '#888'
+  void mini.webContents.executeJavaScript(`document.querySelector('a').style.background='${color}'`)
+  mini.showInactive()
+}
+
+ipcMain.on('voice-state', (event, state) => {
+  if (new URL(event.senderFrame!.url).origin !== origin) return
+  voiceState = String(state)
+  updateMini()
+})
 
 function openExternal(url: string) {
   if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
@@ -68,6 +122,9 @@ function createWindow() {
     writeFileSync(boundsFile(), JSON.stringify({ ...window!.getNormalBounds(), maximized: window!.isMaximized() }))
   })
   window.on('closed', () => (window = undefined))
+  window.on('focus', updateMini)
+  window.on('blur', updateMini)
+  window.on('hide', updateMini)
   // A janela nunca sai da app: as ligações abrem no browser.
   window.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url)
@@ -129,6 +186,8 @@ if (!app.requestSingleInstanceLock()) {
       startUpdates()
       // Mostra ou esconde a OLIVIA a partir de qualquer programa.
       globalShortcut.register('Control+Alt+O', () => (window?.isFocused() ? window.hide() : showWindow()))
+      // Fala para a OLIVIA sem dizer o nome.
+      globalShortcut.register('Control+Alt+Space', () => window?.webContents.send('listen'))
     })
     .catch((e) => {
       dialog.showErrorBox('A OLIVIA não arrancou', String(e?.stack ?? e))

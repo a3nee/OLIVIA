@@ -2,6 +2,7 @@ import { memo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
+import { Questions } from './Questions.tsx'
 
 function CodeBlock(props: React.ComponentProps<'pre'>) {
   const ref = useRef<HTMLPreElement>(null)
@@ -11,21 +12,42 @@ function CodeBlock(props: React.ComponentProps<'pre'>) {
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
+  const language = /language-([\w+#-]+)/.exec((props.children as any)?.props?.className ?? '')?.[1]
   return (
     <div className="code">
-      <button onClick={copy}>{copied ? 'Copiado' : 'Copiar'}</button>
+      <header>
+        {language ?? 'código'}
+        <button onClick={copy}>{copied ? 'Copiado' : 'Copiar'}</button>
+      </header>
       <pre ref={ref}>{props.children}</pre>
     </div>
   )
 }
 
+/** O texto original de um bloco ```perguntas, ou null se for outro bloco. */
+function questionsSource(node: any): string | null {
+  const code = node?.children?.[0]
+  return code?.properties?.className?.includes('language-perguntas') ? (code.children[0]?.value ?? '') : null
+}
+
+function Pre({ node, ...props }: React.ComponentProps<'pre'> & { node?: unknown }) {
+  const source = questionsSource(node)
+  return source === null ? <CodeBlock {...props} /> : <Questions source={source} />
+}
+
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
+    <div className="answer">
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
       rehypePlugins={[rehypeHighlight]}
       components={{
-        pre: ({ node: _, ...props }) => <CodeBlock {...props} />,
+        pre: Pre,
+        table: ({ node: _, ...props }) => (
+          <div className="table">
+            <table {...props} />
+          </div>
+        ),
         a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener" />,
         // Uma imagem carregada automaticamente poderia enviar dados para fora.
         img: ({ src, alt }) => (
@@ -37,5 +59,6 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
     >
       {text}
     </ReactMarkdown>
+    </div>
   )
 })

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Conversation, Message, Project } from '../shared/types.ts'
+import type { Conversation, Message, Project, Reminder, Routine } from '../shared/types.ts'
 import { DATA_DIR } from './config.ts'
 
 const db = new DatabaseSync(join(DATA_DIR, 'olivia.db'))
@@ -14,10 +14,12 @@ db.exec(`
     conversation_id TEXT NOT NULL,
     data TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS routines (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS messages_conv ON messages (conversation_id, seq);
 `)
 
-type Table = 'projects' | 'conversations'
+type Table = 'projects' | 'conversations' | 'reminders' | 'routines'
 
 function all<T>(table: Table): T[] {
   return db.prepare(`SELECT data FROM ${table}`).all().map((r) => JSON.parse(r.data as string) as T)
@@ -45,15 +47,33 @@ export const projects = {
   },
 }
 
+/** Os antigos modos "ler" e "editar" passam a pedir autorização. */
+const upgrade = (c: Conversation): Conversation => (['read', 'edit'].includes(c.mode) ? { ...c, mode: 'ask' } : c)
+
 export const conversations = {
-  list: () => all<Conversation>('conversations').sort((a, b) => b.updatedAt - a.updatedAt),
-  get: (id: string) => get<Conversation>('conversations', id),
+  list: () => all<Conversation>('conversations').map(upgrade).sort((a, b) => b.updatedAt - a.updatedAt),
+  get: (id: string) => {
+    const found = get<Conversation>('conversations', id)
+    return found && upgrade(found)
+  },
   save: (c: Conversation) => put('conversations', c),
   remove(id: string) {
     db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(id)
     db.prepare('DELETE FROM conversations WHERE id = ?').run(id)
   },
 }
+
+const store = <T extends { id: string }>(table: Table) => ({
+  list: () => all<T>(table),
+  save: (value: T) => put(table, value),
+  remove: (id: string) => void db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id),
+})
+
+export const reminders = {
+  ...store<Reminder>('reminders'),
+  list: () => all<Reminder>('reminders').sort((a, b) => a.at - b.at),
+}
+export const routines = store<Routine>('routines')
 
 export const messages = {
   list: (conversationId: string) =>

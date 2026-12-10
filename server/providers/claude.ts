@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { jsonLines } from './process.ts'
 import { parseImage, transcript, type Request, type Run, type Turn } from './types.ts'
@@ -24,10 +24,12 @@ export function claudeArgs(r: Pick<Request, 'model' | 'effort' | 'mode' | 'web'>
     args.push('--tools', tools)
     if (tools) args.push('--allowedTools', tools)
   } else {
-    // --restricted prende as ferramentas de ficheiros à pasta do projeto.
-    // Sem web aqui: ler ficheiros + aceder à net permitiria exfiltrar dados.
-    args.push('--restricted', '--tools', r.mode === 'edit' ? 'Read,Glob,Grep,Edit,Write' : 'Read,Glob,Grep')
-    if (r.mode === 'edit') args.push('--permission-mode', 'acceptEdits')
+    args.push('--tools', 'Read,Glob,Grep,Edit,Write,Bash,PowerShell,WebSearch,WebFetch')
+    args.push('--add-dir', homedir())
+    args.push('--permission-mode', { ask: 'manual', auto: 'auto', full: 'bypassPermissions' }[r.mode])
+    // Nos outros modos os pedidos de autorização vêm para a app pelo stdin/stdout.
+    if (r.mode !== 'full') args.push('--permission-prompt-tool', 'stdio')
+    if (r.mode === 'ask' && r.web) args.push('--allowedTools', 'WebSearch')
   }
   return args
 }
@@ -70,11 +72,24 @@ export const runClaude: Run = async function* (r) {
     const env: Record<string, string> = r.proxy ? { ANTHROPIC_BASE_URL: r.proxy } : {}
     const args = claudeArgs(r, systemFile)
     let input = prompt
-    if (r.images?.length) {
+    const interactive = r.mode === 'ask' || r.mode === 'auto'
+    if (interactive || r.images?.length) {
       args.push('--input-format', 'stream-json')
-      input = imageInput(prompt, r.images)
+      input = imageInput(prompt, r.images ?? [])
     }
-    for await (const e of jsonLines('claude', args, input, r.cwd, r.signal, env)) {
+    let cli: { write: (text: string) => void; end: () => void } | undefined
+    const session = interactive ? (stdin: typeof cli) => void (cli = stdin) : undefined
+    for await (const e of jsonLines('claude', args, input, r.cwd, r.signal, env, session)) {
+      if (e.type === 'control_request') {
+        const { tool_name: tool, input: wanted = {} } = e.request
+        const detail = wanted.command ?? wanted.file_path ?? wanted.url ?? wanted.query ?? JSON.stringify(wanted)
+        const allowed = e.request.subtype === 'can_use_tool' && Boolean(await r.approve?.(tool, String(detail)))
+        const response = allowed ? { behavior: 'allow', updatedInput: wanted } : { behavior: 'deny', message: 'O utilizador recusou.' }
+        cli?.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: e.request_id, response } }) + '\n')
+        continue
+      }
+      // Sem isto o CLI fica à espera de mais mensagens.
+      if (e.type === 'result') cli?.end()
       if (e.type === 'stream_event') {
         const ev = e.event
         if (ev.type === 'content_block_start' && ev.content_block.type === 'text' && streamed) {
@@ -88,7 +103,7 @@ export const runClaude: Run = async function* (r) {
         for (const block of e.message.content) {
           if (block.type !== 'tool_use') continue
           const input = block.input ?? {}
-          const detail = input.file_path ?? input.pattern ?? input.query ?? input.url ?? ''
+          const detail = input.command ?? input.file_path ?? input.pattern ?? input.query ?? input.url ?? ''
           yield { type: 'activity', text: `${block.name} ${detail}`.trim() }
         }
       } else if (e.type === 'result' && e.is_error) {

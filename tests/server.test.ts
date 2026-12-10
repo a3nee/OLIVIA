@@ -13,6 +13,7 @@ import type { Settings } from '../shared/types.ts'
 const vault = () => mkdtempSync(join(tmpdir(), 'olivia-vault-'))
 const settings = (vaultPath: string): Settings => ({
   commands: [],
+  assistant: { pcControl: true, documentsFolder: '', googleClientId: '', phone: false },
   pxpipe: { enabled: false, path: '', port: 0 },
   providers: [], models: [], vaultPath, memoryFolder: 'Mem', autoMemory: true, userInstructions: '',
 })
@@ -42,15 +43,17 @@ test('guarda e volta a ler a memória sem duplicar', async () => {
 test('o modo chat não dá ferramentas; ficheiros e web nunca juntos', () => {
   const chat = claudeArgs({ model: 'opus', effort: 'high', mode: 'chat', web: false }, 's')
   assert.equal(chat[chat.indexOf('--tools') + 1], '')
-  const edit = claudeArgs({ model: 'opus', effort: null, mode: 'edit', web: true }, 's')
-  assert.ok(edit.includes('--restricted'))
-  assert.ok(!edit.join(' ').includes('Web'))
-  assert.ok(!edit.join(' ').includes('Bash'))
-
+  const flags = (mode: 'ask' | 'auto' | 'full') => claudeArgs({ model: 'opus', effort: null, mode, web: true }, 's').join(' ')
+  assert.match(flags('ask'), /--permission-mode manual --permission-prompt-tool stdio/)
+  assert.match(flags('auto'), /--permission-mode auto --permission-prompt-tool stdio/)
+  assert.match(flags('full'), /--permission-mode bypassPermissions/)
+  assert.ok(!flags('full').includes('permission-prompt-tool'))
+  assert.ok(codexArgs({ model: 'm', effort: null, mode: 'full', web: false }).includes('--dangerously-bypass-approvals-and-sandbox'))
+  assert.ok(codexArgs({ model: 'm', effort: null, mode: 'ask', web: true }).join(' ').includes('-s read-only'))
   const codexChat = codexArgs({ model: 'm', effort: 'low', mode: 'chat', web: false })
   assert.ok(codexChat.includes('shell_tool'))
   assert.equal(codexChat[codexChat.indexOf('-s') + 1], 'read-only')
-  assert.ok(codexArgs({ model: 'm', effort: null, mode: 'edit', web: true }).includes('web_search="disabled"'))
+  assert.ok(codexArgs({ model: 'm', effort: null, mode: 'auto', web: true }).includes('web_search="disabled"'))
 })
 
 test('o histórico vai na transcrição', () => {
@@ -112,4 +115,17 @@ test('um projeto novo ganha a sua pasta junto da memória, só pelo nome', async
   await saveFacts(s, project, ['Vende café'])
   assert.match(readFileSync(join(v, 'Other Projects', 'OLIVIA', 'Loja-Nova', 'Memória — Loja-Nova.md'), 'utf8'), /Vende café/)
   assert.match(await loadMemory(s, project), /Vende café/)
+})
+
+test('o modo Auto não escolhe modelos que não conversam', async () => {
+  const model = (id: string) => ({ id, providerId: 'x', model: id, label: id, efforts: [], enabled: true })
+  const provider = { id: 'x', name: 'X', kind: 'openai' as const, enabled: true, allowMemory: false }
+  const candidates = ['nvidia/embed-qa-4', 'nvidia/ai-synthetic-video-detector', 'nvidia/nemotron-3-ultra'].map((id) => ({
+    model: model(id),
+    provider,
+    effort: null,
+  }))
+  const { route } = await import('../server/router.ts')
+  const chosen = await route(candidates, [], {}, '.', new AbortController().signal)
+  assert.equal(chosen.model.id, 'nvidia/nemotron-3-ultra')
 })

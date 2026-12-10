@@ -1,6 +1,8 @@
 /**
- * Voz da OLIVIA: a voz feminina em português de Portugal do Google Tradutor
- * (gratuita e rápida). O texto a ler é enviado ao Google.
+ * Voz da OLIVIA, sempre feminina e em português de Portugal. Por omissão é a
+ * «Dii», gerada no computador (ver piper.ts). Com uma chave do Azure Speech usa
+ * a Raquel (o texto vai para a Microsoft). Enquanto a voz descarrega, ou se
+ * falhar, usa a do Google Tradutor.
  */
 const URL_BASE = 'https://translate.google.com/translate_tts'
 /** O serviço só aceita pedidos curtos. */
@@ -31,9 +33,59 @@ async function fetchPart(text: string): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer())
 }
 
-export async function synthesize(text: string): Promise<Buffer> {
+export interface Azure {
+  key: string
+  region: string
+}
+
+const escapeXml = (text: string) =>
+  text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+export async function azureSpeech(text: string, { key, region }: Azure): Promise<Buffer> {
+  // A região entra no endereço: só letras e números, para a chave não ir parar a outro sítio.
+  if (!/^[a-z0-9]+$/.test(region)) throw new Error('Região do Azure inválida (exemplo: westeurope).')
+  const res = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: 'POST',
+    headers: {
+      'Ocp-Apim-Subscription-Key': key,
+      'Content-Type': 'application/ssml+xml',
+      'X-Microsoft-OutputFormat': 'audio-24khz-96kbitrate-mono-mp3',
+      'User-Agent': 'OLIVIA',
+    },
+    body: `<speak version="1.0" xml:lang="pt-PT"><voice name="pt-PT-RaquelNeural">${escapeXml(text)}</voice></speak>`,
+    signal: AbortSignal.timeout(TIMEOUT),
+  })
+  if (!res.ok) throw new Error(`O Azure respondeu ${res.status}.`)
+  return Buffer.from(await res.arrayBuffer())
+}
+
+export interface Speech {
+  audio: Buffer
+  type: 'audio/mpeg' | 'audio/wav'
+}
+
+async function googleSpeech(text: string): Promise<Buffer> {
   const parts = split(text)
   const audio: Buffer[] = []
   for (let i = 0; i < parts.length; i += 4) audio.push(...(await Promise.all(parts.slice(i, i + 4).map(fetchPart))))
   return Buffer.concat(audio)
+}
+
+export async function synthesize(text: string, azure?: Azure): Promise<Speech> {
+  if (azure?.key) {
+    try {
+      return { audio: await azureSpeech(text, azure), type: 'audio/mpeg' }
+    } catch (e) {
+      console.warn('Voz do Azure indisponível:', (e as Error).message)
+    }
+  }
+  try {
+    const piper = await import('./piper.ts')
+    if (piper.isReady()) return { audio: await piper.piperSpeech(text), type: 'audio/wav' }
+    // Não faz esperar quem pediu: prepara a voz para a próxima vez.
+    piper.prepare().catch((e) => console.warn('Voz local indisponível:', (e as Error).message))
+  } catch (e) {
+    console.warn('Voz local indisponível:', (e as Error).message)
+  }
+  return { audio: await googleSpeech(text), type: 'audio/mpeg' }
 }

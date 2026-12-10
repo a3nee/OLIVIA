@@ -17,6 +17,8 @@ export interface Request {
   /** Pasta onde o CLI corre. */
   cwd: string
   signal: AbortSignal
+  /** Pede autorização à pessoa antes de usar uma ferramenta. */
+  approve?: (tool: string, detail: string) => Promise<boolean>
   /** Imagens (data URL) das mensagens recentes. */
   images?: string[]
   /** Endereço do PxPipe, quando o pedido deve passar por ele. */

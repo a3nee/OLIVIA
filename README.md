@@ -29,7 +29,7 @@ git push --follow-tags # o GitHub Actions compila e publica a release
 - **Auto** (por omissão): um modelo pequeno lê o pedido e escolhe quem responde e com que qualidade. Podes sempre escolher à mão.
 - Atalhos: Ctrl+N nova conversa, Ctrl+K procurar, Ctrl+B barra lateral, Esc parar.
 - O botão no topo de uma conversa guarda-a como nota no Obsidian.
-- **Modo de voz** (botão das barras no rodapé): diz «Olivia, …» e ela responde no chat e em voz alta. Cada pedido precisa do nome; se disseres só «Olivia», ela espera pelo pedido seguinte. Fala com a voz feminina pt-PT do Google Tradutor: precisa de internet e o texto lido é enviado ao Google.
+- **Modo de voz** (botão das barras no rodapé): diz «Olivia, …» e ela responde no chat e em voz alta. Cada pedido precisa do nome; se disseres só «Olivia», ela espera pelo pedido seguinte. Começa a falar enquanto ainda escreve, e podes interrompê-la com «Olivia, para» ou com um novo pedido. Fala com a **Dii**, uma voz feminina pt-PT gerada no próprio computador (a primeira utilização descarrega 63 MB; até lá usa a do Google Tradutor, e o texto lido é enviado ao Google).
 - **Falar:** o microfone grava e o Whisper transcreve neste PC (o áudio não sai do computador). Na primeira vez descarrega o modelo, cerca de 600 MB.
 - **Anexos:** o clipe permite carregar ficheiros ou uma pasta; imagens também podem ser coladas (Ctrl+V) ou arrastadas.
 - **Projetos:** basta o nome; a pasta é criada em `Other Projects/OLIVIA/` na vault.
@@ -60,9 +60,9 @@ Se o PxPipe estiver em `C:\pxpipe-0.14.0`, a OLIVIA arranca a sua própria inst�
 
 Em **Definições e modelos** ligas ou desligas cada fornecedor e cada modelo, guardas chaves e usas "Procurar modelos".
 
-## Projetos e ficheiros
+## Acesso ao computador
 
-Um projeto tem instruções, uma pasta de notas da vault (opcional) e uma pasta de trabalho (opcional). Com pasta de trabalho, o Claude e o ChatGPT podem **ler** ou **editar** ficheiros. O modo é escolhido em cada conversa e começa sempre em "Só chat".
+No seletor junto à caixa de texto: **Só chat** (sem acesso), **Perguntar antes** (pede autorização para alterar ou executar), **Automático** (age sozinho e pergunta pelo arriscado) e **Acesso total** (faz tudo sem perguntar). Só Claude e ChatGPT; o ChatGPT não sabe pedir autorização, por isso em "Perguntar antes" só lê. Com um projeto, começa na pasta do projeto; sem projeto, na tua pasta pessoal.
 
 ## Memória
 
@@ -77,3 +77,21 @@ Vive no Obsidian, em `Other Projects/OLIVIA/Memória do chat/`. Os modelos podem
 - ChatGPT, nos modos de ficheiros: corre comandos dentro da sandbox do Codex, que limita a **escrita** à pasta do projeto mas **não garante** o limite de leitura. Usa estes modos só com pastas e conteúdos de confiança.
 
 Se o `npm install` não trouxer o binário do Electron: `node node_modules/electron/install.js`.
+
+## Assistente
+
+Pede por escrito ou por voz; configura-se em **Definições**.
+
+- **Lembretes e rotinas** — «lembra-me às 18h de ligar ao João»; um pedido que corre sozinho (por exemplo o resumo da manhã). Só com a app aberta (fechar a janela deixa-a junto ao relógio).
+- **Computador** — abrir aplicações e páginas, volume, música e bloquear (só Windows).
+- **Ecrã** — «o que quer dizer este erro?».
+- **E-mail e calendário** — Gmail e Google Calendar, com um cliente OAuth teu. Enviar e criar pede confirmação.
+- **Documentos** — procura em PDF, Word e texto de uma pasta.
+- **Atalho** — Ctrl+Alt+Espaço para falar sem dizer «Olivia»; um ponto no canto mostra o estado quando a janela não está à frente.
+- **Telemóvel** — desligado por omissão; só conversa e lembretes, sem cifra (rede de casa ou Tailscale).
+
+## Licença
+
+GPL-3.0-or-later (ver `LICENSE`). Inclui o [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0), usado para a pronúncia.
+
+A voz [Dii](https://huggingface.co/Phoonnx/pipertts_pt-PT_dii) não é distribuída com a app: é descarregada pelo utilizador e tem a licença CC BY-NC-ND 4.0 (só uso não comercial).

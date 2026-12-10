@@ -6,6 +6,8 @@ declare global {
     olivia?: {
       show: () => Promise<void>
       pickFolder: () => Promise<string | null>
+      voiceState: (state: string) => void
+      onListen: (listener: () => void) => () => void
       update: {
         status: () => Promise<UpdateStatus>
         check: () => Promise<void>

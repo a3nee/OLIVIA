@@ -63,6 +63,8 @@ export async function* jsonLines(
   cwd: string,
   signal: AbortSignal,
   env: Record<string, string> = {},
+  /** Deixa o stdin aberto para responder ao CLI; quem chama fecha-o com end(). */
+  session?: (stdin: { write: (text: string) => void; end: () => void }) => void,
 ): AsyncGenerator<any> {
   const found = findCli(cli)
   if (!found) throw new Error(`O comando "${cli}" não está instalado ou não está no PATH.`)
@@ -77,7 +79,10 @@ export async function* jsonLines(
   const exited = new Promise<number | null>((done) => child.on('close', done))
   const onAbort = () => child.pid && child.exitCode === null && killTree(child.pid)
   signal.addEventListener('abort', onAbort)
-  child.stdin.end(stdin)
+  if (session) {
+    child.stdin.write(stdin)
+    session({ write: (text) => child.stdin.write(text), end: () => child.stdin.end() })
+  } else child.stdin.end(stdin)
 
   try {
     for await (const line of createInterface({ input: child.stdout.setEncoding('utf8') })) {

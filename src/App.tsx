@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { AUTO, type AppState, type Conversation, type Effort, type Project, type Settings } from '../shared/types.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AUTO, type AppState, type Conversation, type Effort, type Mode, type Project, type Settings } from '../shared/types.ts'
 import { api } from './api.ts'
 import { Chat, type Spoken } from './components/Chat.tsx'
 import { Icon } from './components/Icon.tsx'
@@ -9,6 +9,8 @@ import { SettingsPanel } from './components/SettingsPanel.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { VoiceBar } from './components/VoiceBar.tsx'
 import { useVoiceMode } from './voice.ts'
+import { speak } from './speech.ts'
+import type { Notice } from '../shared/types.ts'
 
 export type View = { kind: 'chat'; id: string | null } | { kind: 'settings' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
 
@@ -19,9 +21,10 @@ const initialDraft = (): Draft => ({
   projectId: null,
   modelId: localStorage.getItem('model') ?? AUTO,
   effort: (localStorage.getItem('effort') as Effort) ?? 'medium',
-  mode: 'chat',
+  // O acesso total não fica memorizado: é uma escolha de cada conversa.
+  mode: (localStorage.getItem('mode') as Mode) || 'chat',
   useMemory: true,
-  web: false,
+  web: true,
 })
 
 export function App() {
@@ -34,16 +37,34 @@ export function App() {
 
   const [spoken, setSpoken] = useState<Spoken | null>(null)
   // Um pedido por voz segue pelo chat aberto; noutro ecrã começa uma conversa.
-  const ask = useCallback((text: string) => {
+  const ask = useCallback((text: string, onText: (partial: string) => void) => {
     return new Promise<string | null>((reply) => {
       setView((v) => (v.kind === 'chat' ? v : { kind: 'chat', id: null }))
-      setSpoken({ text, reply })
+      setSpoken({ text, reply, onText })
     })
   }, [])
   const voice = useVoiceMode(ask, setError)
 
   const reload = useCallback(() => api<AppState>('state').then(setState, (e) => setError(e.message)), [])
   useEffect(() => void reload(), [reload])
+
+  // Lembretes e rotinas: avisa, e diz em voz alta se o modo de voz estiver à espera.
+  const [notices, setNotices] = useState<Notice[]>([])
+  const idle = useRef(false)
+  idle.current = voice.state === 'listening'
+  useEffect(() => {
+    const check = async () => {
+      const found = await api<Notice[]>('assistant/notices').catch(() => [])
+      if (!found.length) return
+      setNotices((list) => [...list, ...found])
+      for (const n of found) new Notification(`OLIVIA · ${n.title}`, { body: n.text.slice(0, 200) })
+      void window.olivia?.show()
+      if (idle.current) speak(found.map((n) => `${n.title}. ${n.text.slice(0, 600)}`).join('\n'), () => {})
+      void reload()
+    }
+    const timer = setInterval(check, 10_000)
+    return () => clearInterval(timer)
+  }, [reload])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -119,6 +140,16 @@ export function App() {
             </button>
           </div>
         )}
+        {notices.map((n, i) => (
+          <div key={i} className="banner info" role="status">
+            <span>
+              <strong>{n.title}:</strong> {n.text.slice(0, 300)}
+            </span>
+            <button className="ghost" onClick={() => setNotices((list) => list.filter((x) => x !== n))} aria-label="Fechar">
+              <Icon name="x" />
+            </button>
+          </div>
+        ))}
         {view.kind === 'chat' && (
           <Chat
             spoken={spoken}

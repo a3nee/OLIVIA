@@ -17,14 +17,15 @@ export function codexArgs(r: Pick<Request, 'model' | 'effort' | 'mode' | 'web' |
     '--ignore-user-config',
     '--ignore-rules',
     '-m', r.model,
-    '-s', r.mode === 'edit' ? 'workspace-write' : 'read-only',
-    '-c', `web_search="${r.web && r.mode === 'chat' ? 'live' : 'disabled'}"`,
+    // O Codex não sabe pedir autorização a meio: em "ask" só lê.
+    ...(r.mode === 'full' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['-s', r.mode === 'auto' ? 'workspace-write' : 'read-only']),
+    '-c', `web_search="${r.web && (r.mode === 'chat' || r.mode === 'full') ? 'live' : 'disabled'}"`,
   ]
   // Antes das outras opções: --image aceita vários valores e engoliria o "-" final.
   for (const file of imageFiles) args.splice(1, 0, '--image', file)
   const disabled = r.mode === 'chat' ? [...DISABLED, 'shell_tool', 'unified_exec'] : DISABLED
   for (const feature of disabled) args.push('--disable', feature)
-  if (r.mode !== 'chat') {
+  if (r.mode === 'ask' || r.mode === 'auto') {
     // Sem isto o config ignorado deixa o Codex sem sandbox no Windows e tudo é recusado.
     if (process.platform === 'win32') args.push('-c', 'windows.sandbox="unelevated"')
     // Por omissão o TEMP também é gravável; só a pasta do projeto deve ser.

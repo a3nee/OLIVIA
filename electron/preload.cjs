@@ -3,6 +3,12 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('olivia', {
   show: () => ipcRenderer.invoke('show-window'),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
+  voiceState: (state) => ipcRenderer.send('voice-state', state),
+  onListen: (listener) => {
+    const handler = () => listener()
+    ipcRenderer.on('listen', handler)
+    return () => ipcRenderer.off('listen', handler)
+  },
   update: {
     status: () => ipcRenderer.invoke('update-status'),
     check: () => ipcRenderer.invoke('update-check'),

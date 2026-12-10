@@ -38,10 +38,11 @@ interface Props {
   onError: (message: string) => void
 }
 
-const MODES: Option[] = [
-  { value: 'chat', label: 'Só chat', hint: 'Sem acesso a ficheiros' },
-  { value: 'read', label: 'Ler ficheiros', hint: 'Lê a pasta do projeto' },
-  { value: 'edit', label: 'Editar ficheiros', hint: 'Lê e altera a pasta do projeto' },
+const ACCESS: Option[] = [
+  { value: 'chat', label: 'Só chat', hint: 'Sem acesso ao computador' },
+  { value: 'ask', label: 'Perguntar antes', hint: 'Lê; pede autorização para agir (o ChatGPT só lê)' },
+  { value: 'auto', label: 'Automático', hint: 'Age sozinho; pergunta pelo arriscado' },
+  { value: 'full', label: 'Acesso total', hint: 'Faz tudo no PC sem perguntar' },
 ]
 
 export function Composer({ state, settings, models, modelId, busy, onChange, onSend, onStop, onError }: Props) {
@@ -64,7 +65,7 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
   const model = models.find((m) => m.id === modelId)
   const provider = state.settings.providers.find((p) => p.id === model?.providerId)
   const project = state.projects.find((p) => p.id === settings.projectId)
-  const canUseFiles = Boolean(project?.workdir) && provider?.kind !== 'openai'
+  const canUseFiles = auto || provider?.kind !== 'openai'
   const memoryAllowed = auto || Boolean(provider?.allowMemory)
   const memoryOn = settings.useMemory && memoryAllowed
   const effort = model?.efforts.includes(settings.effort) ? settings.effort : model?.efforts.at(-1)
@@ -270,9 +271,9 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
         {canUseFiles && (
           <Dropdown
             align="left"
-            title={`Acesso a ${project!.workdir}`}
+            title={`Acesso ao computador${project?.workdir ? ` (pasta ${project.workdir})` : ''}`}
             value={settings.mode}
-            options={MODES}
+            options={ACCESS}
             onChange={(mode) => onChange({ mode: mode as Mode })}
           />
         )}

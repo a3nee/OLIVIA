@@ -73,6 +73,8 @@ const defaultCommands = () => [
   { name: 'email', prompt: 'Escreve um email claro e educado sobre o seguinte:' },
 ]
 
+const assistantDefaults = () => ({ pcControl: true, documentsFolder: '', googleClientId: '', phone: false })
+
 function defaults(): Settings {
   const vault = join(homedir(), 'Documents', 'MainBrain')
   const openai = (id: string, name: string, baseUrl: string, allowMemory = true): Provider => ({
@@ -84,6 +86,7 @@ function defaults(): Settings {
     allowMemory,
   })
   return {
+    assistant: assistantDefaults(),
     commands: defaultCommands(),
     pxpipe: pxpipeDefaults(),
     providers: [
@@ -113,13 +116,16 @@ export function getSettings(): Settings {
   const settings = readJson<Settings>(CONFIG, defaults())
   settings.pxpipe ??= pxpipeDefaults()
   settings.commands ??= defaultCommands()
+  settings.assistant = { ...assistantDefaults(), ...settings.assistant }
   const keys = readJson<Record<string, string>>(KEYS, {})
   for (const p of settings.providers) p.hasKey = Boolean(keys[p.id])
+  settings.hasAzureKey = Boolean(keys.azure)
   return settings
 }
 
 export function saveSettings(settings: Settings) {
-  writeJson(CONFIG, { ...settings, providers: settings.providers.map(({ hasKey: _, ...p }) => p) })
+  const { hasAzureKey: _, ...rest } = settings
+  writeJson(CONFIG, { ...rest, providers: settings.providers.map(({ hasKey: _, ...p }) => p) })
 }
 
 export function getKey(providerId: string): string {

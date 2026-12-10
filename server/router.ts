@@ -8,10 +8,12 @@ export interface Choice {
 }
 
 const INSTRUCTIONS = `És o encaminhador de um assistente. Não respondas ao pedido: escolhe só qual o modelo e o nível de esforço indicados para o responder.
-- Conversa, perguntas simples, tradução ou texto curto: modelo pequeno e rápido, "low".
-- Trabalho normal (escrita, explicações, código simples): modelo intermédio, "medium".
+- Só cumprimentos, conversa de circunstância e respostas óbvias de uma linha: modelo pequeno e rápido, "low".
+- Tudo o resto que seja normal (perguntas de factos, explicações, conselhos, escrita, tradução, código simples): modelo intermédio, "medium".
 - Código complexo, depuração, arquitetura, análise longa ou decisões importantes: modelo forte, "high" ou "xhigh".
 - "max" só se o utilizador pedir o máximo de qualidade.
+- Na dúvida entre dois, escolhe o mais forte.
+- Se precisar de informação atual ou de ficheiros, escolhe um modelo marcado com "pesquisa na web".
 Responde apenas com JSON: {"model":"<id>","effort":"<low|medium|high|xhigh|max>"}`
 
 const clamp = (model: Model, effort: Effort): Effort | null =>
@@ -29,6 +31,9 @@ export function parseChoice(text: string, candidates: Choice[]): Choice | null {
   }
 }
 
+/** Modelos de outras tarefas (vetores, filtros, detetores...), que não conversam. */
+const NOT_CHAT = /embed|rerank|retriev|detector|guard|safety|reward|ocr|parse|transcri|whisper|\btts\b|\basr\b/i
+
 export function candidatesFor(settings: Settings, needsFiles: boolean): Choice[] {
   return settings.models.flatMap((model) => {
     const provider = settings.providers.find((p) => p.id === model.providerId)
@@ -37,11 +42,14 @@ export function candidatesFor(settings: Settings, needsFiles: boolean): Choice[]
   })
 }
 
-/** O modelo mais rápido disponível, ou null: usado nos pedidos por voz. */
-export const fastest = (candidates: Choice[]): Choice | null =>
+/** Nos pedidos por voz: um modelo capaz e rápido, sem o passo de escolha; null se não houver. */
+export const forVoice = (candidates: Choice[]): Choice | null =>
+  candidates.find((c) => /sonnet|terra/i.test(c.model.model)) ??
   candidates.find((c) => /haiku/i.test(c.model.model)) ??
   candidates.find((c) => /luna|mini|flash|nano/i.test(c.model.model)) ??
   null
+
+const converses = (c: Choice) => c.provider.kind !== 'openai' || !NOT_CHAT.test(c.model.model)
 
 /** Usa um modelo pequeno para escolher quem responde. Se falhar, usa um intermédio. */
 export async function route(
@@ -51,13 +59,17 @@ export async function route(
   cwd: string,
   signal: AbortSignal,
 ): Promise<Choice> {
+  candidates = candidates.filter(converses)
+  if (!candidates.length) throw new Error('Nenhum dos modelos ativos serve para conversar.')
   const fallback = candidates.find((c) => /sonnet|terra/i.test(c.model.model)) ?? candidates[0]
   const router =
     candidates.find((c) => /haiku/i.test(c.model.model)) ??
     candidates.find((c) => /luna|mini|flash|nano/i.test(c.model.model))
   if (candidates.length === 1 || !router) return fallback
 
-  const list = candidates.map((c) => `- ${c.model.id} (${c.model.label})`).join('\n')
+  const list = candidates
+    .map((c) => `- ${c.model.id} (${c.model.label})${c.provider.kind === 'openai' ? '' : ', pesquisa na web'}`)
+    .join('\n')
   const recent = turns
     .slice(-4)
     .map((t) => `${t.role === 'user' ? 'Utilizador' : 'Assistente'}: ${t.content.slice(0, 1500)}`)

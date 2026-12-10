@@ -7,11 +7,14 @@ import { Composer } from './Composer.tsx'
 import { Dropdown } from './Dropdown.tsx'
 import { Icon } from './Icon.tsx'
 import { Markdown } from './Markdown.tsx'
+import { Answer } from './Questions.tsx'
 
 /** Pedido feito por voz: o Chat envia-o e devolve a resposta (null se falhar). */
 export interface Spoken {
   text: string
   reply: (answer: string | null) => void
+  /** A resposta à medida que é escrita, para começar logo a falar. */
+  onText: (text: string) => void
   taken?: boolean
 }
 
@@ -32,7 +35,22 @@ interface Live {
   text: string
   activity: string[]
   route?: string
+  permissions: { id: string; tool: string; detail: string }[]
+  /** A pessoa já disse para não perguntar mais nesta resposta. */
+  allowAll?: boolean
   abort: AbortController
+}
+
+const TOOL_LABELS: Record<string, string> = {
+  Bash: 'Executar este comando',
+  PowerShell: 'Executar este comando',
+  Edit: 'Alterar este ficheiro',
+  Write: 'Escrever este ficheiro',
+  Read: 'Ler este ficheiro',
+  Glob: 'Procurar ficheiros',
+  Grep: 'Procurar dentro de ficheiros',
+  WebFetch: 'Abrir esta página',
+  WebSearch: 'Pesquisar na web',
 }
 
 const running = new Map<string, Live>()
@@ -47,6 +65,7 @@ export function Chat(props: Props) {
   const [, setTick] = useState(0)
   const [notice, setNotice] = useState('')
   const [speaking, setSpeaking] = useState('')
+  const [copied, setCopied] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const current = useRef(conversationId)
@@ -87,6 +106,7 @@ export function Chat(props: Props) {
   const change = async (patch: Partial<Draft>) => {
     if (patch.modelId) localStorage.setItem('model', patch.modelId)
     if (patch.effort) localStorage.setItem('effort', patch.effort)
+    if (patch.mode) localStorage.setItem('mode', patch.mode === 'full' ? 'auto' : patch.mode)
     if (!conversation) return props.onDraft({ ...draft, ...patch })
     try {
       props.onConversation(await api<Conversation>(`conversations/${conversation.id}`, 'PATCH', patch))
@@ -95,7 +115,7 @@ export function Chat(props: Props) {
     }
   }
 
-  const send = async (content: string, attachments: Attachment[], replaceFrom?: string, once?: string, voice?: boolean) => {
+  const send = async (content: string, attachments: Attachment[], replaceFrom?: string, once?: string, voice?: boolean, onText?: (text: string) => void) => {
     let answer: string | null = null
     if (!modelId || !enabled.length) {
       props.onError('Ativa pelo menos um modelo nas definições.')
@@ -113,13 +133,26 @@ export function Chat(props: Props) {
         props.onCreated(id)
       }
       if (running.has(id)) return answer
-      const entry: Live = { text: '', activity: [], abort: new AbortController() }
+      const entry: Live = { text: '', activity: [], permissions: [], abort: new AbortController() }
       running.set(id, entry)
       if (replaceFrom) setMessages((list) => list.slice(0, list.findIndex((m) => m.id === replaceFrom)))
       notify()
       await stream(`conversations/${id}/send`, { content, attachments, replaceFrom, modelId: once, voice }, entry.abort.signal, (event) => {
-        if (event.type === 'delta') entry.text += event.text
+        if (event.type === 'delta') {
+          entry.text += event.text
+          onText?.(entry.text)
+        }
         if (event.type === 'activity') entry.activity.push(event.text)
+        if (event.type === 'permission') {
+          if (entry.allowAll) void api(`permissions/${event.id}`, 'POST', { allow: true })
+          else {
+            entry.permissions.push(event)
+            if (window.olivia && !document.hasFocus()) {
+              new Notification('OLIVIA', { body: 'Preciso da tua autorização para continuar.' })
+              void window.olivia.show()
+            }
+          }
+        }
         if (event.type === 'route') entry.route = event.label
         if (event.type === 'user') {
           if (current.current === id) setMessages((list) => [...list.filter((m) => m.id !== event.message.id), event.message])
@@ -154,8 +187,15 @@ export function Chat(props: Props) {
     const spoken = props.spoken
     if (!spoken || spoken.taken) return
     spoken.taken = true
-    void send(spoken.text, [], undefined, undefined, true).then(spoken.reply)
+    void send(spoken.text, [], undefined, undefined, true, spoken.onText).then(spoken.reply)
   }, [props.spoken])
+
+  const decide = (entry: Live, id: string, allow: boolean, all = false) => {
+    if (all) entry.allowAll = true
+    entry.permissions = entry.permissions.filter((p) => p.id !== id)
+    notify()
+    api(`permissions/${id}`, 'POST', { allow }).catch((e) => props.onError(e.message))
+  }
 
   const regenerate = (once?: string) => {
     const last = [...messages].reverse().find((m) => m.role === 'user')
@@ -265,8 +305,11 @@ export function Chat(props: Props) {
               )
             ) : (
               <>
+                <Who label={m.modelLabel} effort={m.effort} />
                 <Activity list={m.activity} />
-                <Markdown text={m.content} />
+                <Answer.Provider value={i === messages.length - 1 && !live ? (text) => void send(text, []) : null}>
+                  <Markdown text={m.content} />
+                </Answer.Provider>
                 {m.error && <p className="error">{m.error}</p>}
                 {m.saved.map((fact) => (
                   <p key={fact} className="saved">
@@ -274,18 +317,30 @@ export function Chat(props: Props) {
                   </p>
                 ))}
                 <div className="meta">
-                  {m.modelLabel}
-                  {m.effort && ` · ${EFFORT_LABELS[m.effort]}`}
-                  <button className="link" onClick={() => navigator.clipboard.writeText(m.content)}>
-                    Copiar
+                  <button
+                    className="link"
+                    title={copied === m.id ? 'Copiado' : 'Copiar'}
+                    aria-label="Copiar"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(m.content)
+                      setCopied(m.id)
+                      setTimeout(() => setCopied(''), 1500)
+                    }}
+                  >
+                    <Icon name={copied === m.id ? 'check' : 'copy'} />
                   </button>
-                  <button className="link" onClick={() => toggleSpeech(m)}>
-                    {speaking === m.id ? 'Parar voz' : 'Ouvir'}
+                  <button
+                    className="link"
+                    title={speaking === m.id ? 'Parar voz' : 'Ouvir'}
+                    aria-label={speaking === m.id ? 'Parar voz' : 'Ouvir'}
+                    onClick={() => toggleSpeech(m)}
+                  >
+                    <Icon name={speaking === m.id ? 'stop' : 'speaker'} />
                   </button>
                   {i === messages.length - 1 && !live && (
                     <>
-                      <button className="link" onClick={() => regenerate()}>
-                        Repetir
+                      <button className="link" title="Repetir" aria-label="Repetir" onClick={() => regenerate()}>
+                        <Icon name="retry" />
                       </button>
                       <Dropdown
                         align="left"
@@ -305,9 +360,22 @@ export function Chat(props: Props) {
 
         {live && (
           <article className="assistant">
+            <Who label={live.route ?? ''} effort={null} />
             <Activity list={live.activity} />
-            {live.route && <p className="meta">{live.route}</p>}
-            <Markdown text={hideMemoryTags(live.text)} />
+            <Markdown text={hideMemoryTags(live.text).replace(/```acao[\s\S]*?(```|$)/g, '')} />
+            {live.permissions.map((p) => (
+              <div key={p.id} className="card permission" role="alertdialog" aria-label="Pedido de autorização">
+                <strong>{TOOL_LABELS[p.tool] ?? `Usar ${p.tool}`}?</strong>
+                <pre>{p.detail}</pre>
+                <div className="row">
+                  <button className="primary" onClick={() => decide(live, p.id, true)}>
+                    Permitir
+                  </button>
+                  <button onClick={() => decide(live, p.id, true, true)}>Permitir tudo nesta resposta</button>
+                  <button onClick={() => decide(live, p.id, false)}>Recusar</button>
+                </div>
+              </div>
+            ))}
             <span className="typing" aria-label="A responder" />
           </article>
         )}
@@ -343,5 +411,18 @@ function Activity({ list }: { list: string[] }) {
         ))}
       </ul>
     </details>
+  )
+}
+
+/** Quem respondeu, com o nome do modelo sem o prefixo do fornecedor. */
+function Who({ label, effort }: { label: string; effort: Message['effort'] }) {
+  const model = label.replace(/[\w-]+\//, '')
+  return (
+    <div className="who">
+      <img src="/logo-small.png" alt="" />
+      <b>OLIVIA</b>
+      {model && <span>{model}</span>}
+      {effort && <span>· {EFFORT_LABELS[effort]}</span>}
+    </div>
   )
 }

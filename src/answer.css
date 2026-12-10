@@ -1,0 +1,53 @@
+/* Como se lê uma resposta: hierarquia clara, ar entre blocos e nada de cores. */
+.answer { font-size: 15px; line-height: 1.72; color: #e4e4e4; }
+.answer > *:first-child { margin-top: 0; }
+.answer > *:last-child { margin-bottom: 0; }
+.answer p { margin: 0 0 14px; }
+.answer strong { color: #fff; font-weight: 600; }
+.answer h1, .answer h2, .answer h3, .answer h4 { color: #fff; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; margin: 26px 0 10px; }
+.answer h1 { font-size: 22px; }
+.answer h2 { font-size: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.answer h2:first-child { padding-top: 0; border-top: 0; }
+.answer h3 { font-size: 15.5px; }
+.answer h4 { font-size: 14px; color: var(--muted); }
+.answer hr { border: 0; border-top: 1px solid var(--line); margin: 22px 0; }
+
+.answer ul, .answer ol { margin: 0 0 14px; padding-left: 22px; }
+.answer li { margin: 0 0 6px; padding-left: 4px; }
+.answer li > ul, .answer li > ol { margin: 6px 0 0; }
+.answer li::marker { color: var(--muted); }
+.answer li > p { margin-bottom: 6px; }
+.answer ul.contains-task-list { list-style: none; padding-left: 2px; }
+.answer li.task-list-item input { margin-right: 8px; vertical-align: -3px; }
+
+.answer a { color: #fff; text-decoration-color: #555; text-underline-offset: 3px; }
+.answer a:hover { text-decoration-color: #fff; }
+
+/* Destaque: a conclusão, a recomendação ou o aviso. */
+.answer blockquote { margin: 4px 0 16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid #fff; border-radius: 10px; color: #ddd; }
+.answer blockquote > :last-child { margin-bottom: 0; }
+
+.answer .table { margin: 4px 0 16px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.answer table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
+.answer th, .answer td { padding: 9px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.answer th { background: var(--raised); color: #fff; font-weight: 600; white-space: nowrap; }
+.answer tbody tr:nth-child(even) { background: #070707; }
+.answer tbody tr:last-child td { border-bottom: 0; }
+
+.answer :not(pre) > code { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font: .86em 'Cascadia Code', Consolas, monospace; }
+.code { margin: 4px 0 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.code header { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px 5px 14px; background: var(--raised); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.code header button { border: 0; padding: 1px 9px; font-size: 12px; color: var(--muted); }
+.code header button:hover { color: var(--text); }
+.code pre { margin: 0; padding: 14px 16px; overflow-x: auto; font: 13px/1.65 'Cascadia Code', Consolas, monospace; }
+
+/* Quem respondeu e o que se pode fazer com a resposta. */
+.who { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--faint); }
+.who img { width: 18px; height: 18px; }
+.who b { color: var(--text); font-weight: 600; letter-spacing: .04em; }
+.meta { gap: 2px; margin-top: 8px; }
+.meta button.link { width: 28px; height: 26px; padding: 0; justify-content: center; border-radius: 6px; color: var(--muted); }
+.meta button.link:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.meta .ico { width: 15px; height: 15px; }
+article { margin-bottom: 34px; }
+.bubble { font-size: 15px; line-height: 1.6; }

@@ -7,7 +7,7 @@ const LABELS: Record<VoiceState, string> = {
   listening: 'Diz «Olivia, …»',
   awake: 'Sim? Estou a ouvir.',
   thinking: 'A pensar…',
-  speaking: 'A falar… (Esc para calar)',
+  speaking: 'A falar… (diz «Olivia, para» ou carrega em Esc)',
 }
 
 /** Mostra que o microfone está ligado e o que a OLIVIA percebeu. */

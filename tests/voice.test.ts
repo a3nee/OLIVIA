@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { split } from '../server/tts.ts'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { azureSpeech, split } from '../server/tts.ts'
+import { pronounceable, speakable } from '../src/speakable.ts'
+import { createSpeaker, sentenceEnd, stopSpeaking } from '../src/speech.ts'
 import { createSegmenter } from '../src/segmenter.ts'
 import { isDismissal, matchWake, seemsUnfinished } from '../src/wake.ts'
 
@@ -73,3 +77,73 @@ test('não dá a fala por acabada numa pausa, e espera mais se a frase vai a mei
   }
 })
 
+
+test('prepara o texto para ser dito e protege a chave do Azure', async () => {
+  const said = speakable('## Resumo\n- **Hoje** estão 20 °C 😀\n- Vê [aqui](http://x.pt)\n| a | b |\n|---|---|\n| 1 | 2 |\n')
+  assert.match(said, /^Resumo\./)
+  assert.match(said, /20 graus/)
+  assert.match(said, /A tabela está no ecrã/)
+  assert.ok(!/[*#|]|http|😀/.test(said), said)
+  await assert.rejects(azureSpeech('olá', { key: 'k', region: 'mau.sitio/x?' }), /Região/)
+})
+
+test('a pronúncia mantém a pontuação e não parte os números', async () => {
+  process.env.OLIVIA_DATA ??= join(tmpdir(), 'olivia-test-voz')
+  const { phonemize, wav } = await import('../server/piper.ts')
+  const said = await phonemize('Olá, são 3,5 graus. Está bem?')
+  assert.match(said, /^\S+, .*\. .*\?$/)
+  assert.equal(said.match(/,/g)!.length, 1)
+  assert.equal(wav([new Float32Array(10)], 22050).length, 64)
+})
+
+test('diz horas, datas e preços como se fala', () => {
+  assert.equal(pronounceable('Às 15:30 ou às 1h, dia 10/12/2026.'), 'Às 15 e 30 ou às uma hora, dia 10 de dezembro de 2026.')
+  assert.equal(pronounceable('Custa 3,50 € ao Dr. Silva, 1.º andar.'), 'Custa 3 euros e 50 ao doutor Silva, primeiro andar.')
+  assert.equal(pronounceable('Demora 10-15 min, ~20 °C, 1.500 pessoas.'), 'Demora 10 a 15 minutos, cerca de 20 graus, 1.500 pessoas.')
+})
+
+test('só fala frases que já estão completas', () => {
+  const upTo = (text: string) => text.slice(0, sentenceEnd(text))
+  assert.equal(upTo('Olá. Estão 3.5 graus'), 'Olá.')
+  assert.equal(upTo('Fala com o Dr. Sil'), '')
+  assert.equal(upTo('Vê isto.\n```js\na. b'), 'Vê isto.\n')
+})
+
+/** Um browser a fingir: regista o que é pedido ao servidor de voz. */
+function fakeAudio() {
+  const asked: string[] = []
+  Object.assign(globalThis, {
+    speechSynthesis: { cancel() {}, getVoices: () => [] },
+    fetch: async (_: string, { body }: { body: string }) => (asked.push(JSON.parse(body).text), { ok: true, blob: async () => new Blob() }),
+    Audio: class {
+      onended = () => {}
+      play = async () => void setImmediate(() => this.onended())
+      pause() {}
+    },
+  })
+  return asked
+}
+
+test('começa a falar antes de a resposta acabar, sem repetir nada', async () => {
+  const asked = fakeAudio()
+  let ended = () => {}
+  const done = new Promise<void>((resolve) => (ended = resolve))
+  const speaker = createSpeaker(ended)
+  speaker.add('Claro. Hoje estão')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual(asked, ['Claro.'])
+  speaker.end('Claro. Hoje estão 14 graus. Leva casaco.<memoria>gosta de frio</memoria>')
+  await done
+  assert.equal(asked.join(' '), 'Claro. Hoje estão 14 graus. Leva casaco.')
+})
+
+test('uma resposta longa é cortada, e calar acaba logo', async () => {
+  const asked = fakeAudio()
+  await new Promise<void>((resolve) => createSpeaker(resolve, undefined, 40).end('Uma frase para ler. '.repeat(20)))
+  assert.match(asked.join(' '), /O resto está no ecrã\.$/)
+  assert.ok(asked.join(' ').length < 120)
+  let ended = false
+  createSpeaker(() => (ended = true)).add('Uma. ')
+  stopSpeaking()
+  assert.ok(ended)
+})
