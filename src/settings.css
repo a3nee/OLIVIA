@@ -43,3 +43,7 @@ kbd { justify-self: start; padding: 2px 8px; font: 12px 'Cascadia Code', Consola
 .preview img { max-width: 100%; max-height: 70vh; border-radius: 12px; }
 .preview pre { width: 100%; max-height: 70vh; overflow: auto; margin: 0; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font: 13px/1.6 'Cascadia Code', Consolas, monospace; }
 .group { display: flex; flex-direction: column; gap: 10px; }
+.plugin-logo { flex: none; object-fit: contain; }
+/* O logótipo do GitHub é preto: no tema escuro usa-se em branco. */
+.plugin-logo.github { filter: invert(1); }
+:root[data-theme='light'] .plugin-logo.github { filter: none; }

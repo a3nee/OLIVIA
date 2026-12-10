@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { AssistantState, Settings, Skill } from '../../shared/types.ts'
 import { api } from '../api.ts'
+import { BrandLogo, BRANDS } from './BrandLogo.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 
 type Tab = 'modelos' | 'assistente' | 'contas'
@@ -108,7 +109,7 @@ export function PluginsPanel({ settings, onChange, onConfigure, onError }: Props
   const card = (id: string, name: string, icon: IconName, about: string, extra?: React.ReactNode) => (
     <section key={id} className={enabled(id) ? 'card' : 'card off'}>
       <label className="check title">
-        <Icon name={icon} />
+        {id in BRANDS ? <BrandLogo id={id as keyof typeof BRANDS} /> : <Icon name={icon} />}
         <span className="spacer">{name}</span>
         <input type="checkbox" checked={enabled(id)} onChange={(e) => toggle(id, e.target.checked)} aria-label={name} />
       </label>
