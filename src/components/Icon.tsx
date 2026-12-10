@@ -1,0 +1,41 @@
+/** Ícones de linha, a uma só cor. */
+const PATHS = {
+  plus: 'M12 5v14M5 12h14',
+  gear: 'M10.3 3h3.4l.5 2.6 1.8 1 2.5-.9 1.7 3-2 1.7v2.2l2 1.7-1.7 3-2.5-.9-1.8 1-.5 2.6h-3.4l-.5-2.6-1.8-1-2.5.9-1.7-3 2-1.7v-2.2l-2-1.7 1.7-3 2.5.9 1.8-1zM12 9a3 3 0 100 6 3 3 0 000-6z',
+  file: 'M7 3h7l4 4v14H7zM14 3v4h4',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
+  sidebar: 'M4 5h16v14H4zM9.5 5v14',
+  folder: 'M3 7a1 1 0 011-1h5l2 2h8a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1z',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  pin: 'M7 4h10v16l-5-4-5 4z',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  clip: 'M20 11l-8 8a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8',
+  globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z',
+  brain: 'M12 6a3 3 0 00-6 .5A3 3 0 004.5 12 3 3 0 007 17.5 3 3 0 0012 18zM12 6a3 3 0 016 .5A3 3 0 0119.5 12a3 3 0 01-2.5 5.5A3 3 0 0112 18z',
+  up: 'M12 19V5M6 11l6-6 6 6',
+  stop: 'M7 7h10v10H7z',
+  x: 'M6 6l12 12M18 6L6 18',
+  chevron: 'M7 10l5 5 5-5',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  save: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+}
+
+export type IconName = keyof typeof PATHS
+
+export function Icon({ name }: { name: IconName }) {
+  return (
+    <svg
+      className="ico"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}

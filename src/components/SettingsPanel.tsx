@@ -1,0 +1,258 @@
+import { useState } from 'react'
+import { EFFORTS, type Model, type Provider, type Settings } from '../../shared/types.ts'
+import { api } from '../api.ts'
+import { CommandsCard } from './CommandsCard.tsx'
+import { FolderButton } from './FolderButton.tsx'
+import { PxpipeCard } from './PxpipeCard.tsx'
+import { UpdateCard } from './Update.tsx'
+
+interface Props {
+  settings: Settings
+  onChange: (settings: Settings) => void
+  onError: (message: string) => void
+}
+
+export function SettingsPanel({ settings, onChange, onError }: Props) {
+  const save = async (next: Settings) => {
+    onChange(next)
+    try {
+      onChange(await api<Settings>('settings', 'PUT', next))
+    } catch (e) {
+      onError((e as Error).message)
+    }
+  }
+
+  const patchProvider = (id: string, patch: Partial<Provider>) =>
+    save({ ...settings, providers: settings.providers.map((p) => (p.id === id ? { ...p, ...patch } : p)) })
+
+  const addProvider = (form: HTMLFormElement) => {
+    const data = new FormData(form)
+    const name = String(data.get('name')).trim()
+    const provider: Provider = {
+      id: `custom-${Date.now()}`,
+      name,
+      kind: 'openai',
+      baseUrl: String(data.get('url')).trim(),
+      enabled: true,
+      allowMemory: false,
+    }
+    form.reset()
+    void save({ ...settings, providers: [...settings.providers, provider] })
+  }
+
+  return (
+    <>
+    <header className="bar">
+      <strong>Definições</strong>
+    </header>
+    <div className="panel">
+
+      <h3>Modelos</h3>
+      {settings.providers.map((p) => (
+        <ProviderCard
+          key={p.id}
+          provider={p}
+          models={settings.models.filter((m) => m.providerId === p.id)}
+          onPatch={(patch) => patchProvider(p.id, patch)}
+          onModels={(models) =>
+            save({ ...settings, models: [...settings.models.filter((m) => m.providerId !== p.id), ...models] })
+          }
+          onRemove={
+            p.id.startsWith('custom-')
+              ? () =>
+                  save({
+                    ...settings,
+                    providers: settings.providers.filter((x) => x.id !== p.id),
+                    models: settings.models.filter((m) => m.providerId !== p.id),
+                  })
+              : undefined
+          }
+          onKey={async (key) => {
+            try {
+              onChange(await api<Settings>(`providers/${p.id}/key`, 'PUT', { key }))
+            } catch (e) {
+              onError((e as Error).message)
+            }
+          }}
+          onError={onError}
+        />
+      ))}
+
+      <form
+        className="card row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          addProvider(e.currentTarget)
+        }}
+      >
+        <input name="name" placeholder="Outro fornecedor (nome)" required />
+        <input name="url" type="url" placeholder="URL compatível com OpenAI (…/v1)" required />
+        <button>Adicionar</button>
+      </form>
+
+      <h3>Tokens</h3>
+      <PxpipeCard value={settings.pxpipe} onChange={(pxpipe) => save({ ...settings, pxpipe })} />
+
+      <h3>Memória e instruções</h3>
+      <div className="field">
+        Vault do Obsidian
+        <div className="row">
+          <span className="path">{settings.vaultPath || 'Nenhuma vault escolhida'}</span>
+          <FolderButton onPick={(vaultPath) => save({ ...settings, vaultPath })} />
+        </div>
+        <small>A memória e os projetos ficam sempre em {settings.memoryFolder.split('/').slice(0, -1).join('/')}.</small>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={settings.autoMemory} onChange={(e) => save({ ...settings, autoMemory: e.target.checked })} />
+        Deixar os modelos guardar factos na memória automaticamente
+      </label>
+      <label>
+        Instruções para todos os modelos
+        <textarea
+          rows={4}
+          defaultValue={settings.userInstructions}
+          onBlur={(e) => save({ ...settings, userInstructions: e.target.value })}
+        />
+      </label>
+
+      <h3>Comandos</h3>
+      <CommandsCard commands={settings.commands} onChange={(commands) => save({ ...settings, commands })} />
+
+      <UpdateCard />
+
+      <h3>Atalhos</h3>
+      <p className="hint">Ctrl+N nova conversa · Ctrl+K procurar · Ctrl+B barra lateral · Ctrl+, definições · Esc parar a resposta · Ctrl+Alt+O
+        mostrar ou esconder a OLIVIA</p>
+    </div>
+    </>
+  )
+}
+
+interface CardProps {
+  provider: Provider
+  models: Model[]
+  onPatch: (patch: Partial<Provider>) => void
+  onModels: (models: Model[]) => void
+  onKey: (key: string) => void
+  onRemove?: () => void
+  onError: (message: string) => void
+}
+
+function ProviderCard({ provider, models, onPatch, onModels, onKey, onRemove, onError }: CardProps) {
+  const [remote, setRemote] = useState<string[]>([])
+  const [loading, setLoading] = useState(false)
+  const [key, setKey] = useState('')
+  const [newModel, setNewModel] = useState('')
+  const api_ = provider.kind === 'openai'
+
+  const discover = async () => {
+    setLoading(true)
+    try {
+      setRemote(await api<string[]>(`providers/${provider.id}/models`))
+    } catch (e) {
+      onError((e as Error).message)
+    }
+    setLoading(false)
+  }
+
+  const add = () => {
+    const id = newModel.trim()
+    if (!id || models.some((m) => m.model === id)) return
+    const efforts = provider.kind === 'openai' ? [] : [...EFFORTS]
+    onModels([...models, { id: `${provider.id}:${id}`, providerId: provider.id, model: id, label: id, efforts, enabled: true }])
+    setNewModel('')
+  }
+
+  const patchModel = (id: string, patch: Partial<Model>) => onModels(models.map((m) => (m.id === id ? { ...m, ...patch } : m)))
+
+  return (
+    <section className={provider.enabled ? 'card' : 'card off'}>
+      <label className="check title">
+        <input type="checkbox" checked={provider.enabled} onChange={(e) => onPatch({ enabled: e.target.checked })} />
+        {provider.name}
+      </label>
+
+      {provider.enabled && (
+        <>
+          {api_ && (
+            <>
+              <input defaultValue={provider.baseUrl} onBlur={(e) => onPatch({ baseUrl: e.target.value.trim() })} title="URL base" />
+              <div className="row">
+                <input
+                  type="password"
+                  autoComplete="off"
+                  placeholder={provider.hasKey ? 'Chave guardada (escreve para substituir)' : 'Chave de API'}
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                />
+                <button
+                  onClick={() => {
+                    onKey(key)
+                    setKey('')
+                  }}
+                  disabled={!key && !provider.hasKey}
+                >
+                  {key || !provider.hasKey ? 'Guardar chave' : 'Remover chave'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {models.map((m) => (
+            <div key={m.id} className="row model">
+              <label className="check">
+                <input type="checkbox" checked={m.enabled} onChange={(e) => patchModel(m.id, { enabled: e.target.checked })} />
+                {m.label}
+                {m.label !== m.model && <small>{m.model}</small>}
+              </label>
+              {api_ && (
+                <label className="check" title="Ativa só se o modelo suportar níveis de raciocínio">
+                  <input
+                    type="checkbox"
+                    checked={m.efforts.length > 0}
+                    onChange={(e) => patchModel(m.id, { efforts: e.target.checked ? ['low', 'medium', 'high'] : [] })}
+                  />
+                  níveis
+                </label>
+              )}
+              <button className="link" onClick={() => onModels(models.filter((x) => x.id !== m.id))}>
+                remover
+              </button>
+            </div>
+          ))}
+
+          <div className="row">
+            <input
+              list={`models-${provider.id}`}
+              placeholder="Adicionar modelo (identificador)"
+              value={newModel}
+              onChange={(e) => setNewModel(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && add()}
+            />
+            <datalist id={`models-${provider.id}`}>
+              {remote.map((id) => (
+                <option key={id} value={id} />
+              ))}
+            </datalist>
+            <button onClick={add}>Adicionar</button>
+            {api_ && (
+              <button onClick={discover} disabled={loading}>
+                {loading ? 'A procurar…' : remote.length ? `${remote.length} encontrados` : 'Procurar modelos'}
+              </button>
+            )}
+          </div>
+
+          <label className="check">
+            <input type="checkbox" checked={provider.allowMemory} onChange={(e) => onPatch({ allowMemory: e.target.checked })} />
+            Pode receber as minhas notas de memória
+          </label>
+          {onRemove && (
+            <button className="link" onClick={onRemove}>
+              Remover fornecedor
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

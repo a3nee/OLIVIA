@@ -1,0 +1,123 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { EFFORTS, type Effort, type Model, type Provider, type Settings } from '../shared/types.ts'
+
+export const DATA_DIR = process.env.OLIVIA_DATA ?? join(import.meta.dirname, '..', 'data')
+mkdirSync(DATA_DIR, { recursive: true })
+
+const CONFIG = join(DATA_DIR, 'config.json')
+const KEYS = join(DATA_DIR, 'keys.json')
+
+function readJson<T>(path: string, fallback: T): T {
+  if (!existsSync(path)) return fallback
+  return JSON.parse(readFileSync(path, 'utf8')) as T
+}
+
+function writeJson(path: string, value: unknown) {
+  writeFileSync(path + '.tmp', JSON.stringify(value, null, 2))
+  renameSync(path + '.tmp', path)
+}
+
+const model = (providerId: string, id: string, label: string, efforts: readonly Effort[] = EFFORTS): Model => ({
+  id: `${providerId}:${id}`,
+  providerId,
+  model: id,
+  label,
+  efforts: [...efforts],
+  enabled: true,
+})
+
+/** Modelos que o Codex CLI desta conta anuncia (cache local do próprio CLI). */
+function codexModels(): Model[] {
+  try {
+    const cache = readJson<{ models: any[] }>(join(homedir(), '.codex', 'models_cache.json'), { models: [] })
+    const found = cache.models
+      .filter((m) => m.visibility === 'list')
+      .map((m) =>
+        model(
+          'codex',
+          m.slug,
+          m.display_name ?? m.slug,
+          EFFORTS.filter((e) => (m.supported_reasoning_levels ?? []).some((l: any) => l.effort === e)),
+        ),
+      )
+    if (found.length) return found
+  } catch {
+    // cache ilegível: usa a lista fixa
+  }
+  return [model('codex', 'gpt-6-sol', 'GPT-6-Sol'), model('codex', 'gpt-6-luna', 'GPT-6-Luna')]
+}
+
+function pxpipeDefaults() {
+  const path = 'C:\\pxpipe-0.14.0'
+  return { enabled: existsSync(join(path, 'dist', 'node.js')), path, port: 47823 }
+}
+
+const defaultCommands = () => [
+  { name: 'resumir', prompt: 'Resume em pontos curtos o seguinte:' },
+  { name: 'traduzir', prompt: 'Traduz para inglês, mantendo o tom:' },
+  { name: 'corrigir', prompt: 'Corrige a ortografia e a gramática, sem mudar o sentido. Mostra só o texto corrigido:' },
+  { name: 'explicar', prompt: 'Explica de forma simples, com um exemplo:' },
+  { name: 'email', prompt: 'Escreve um email claro e educado sobre o seguinte:' },
+]
+
+function defaults(): Settings {
+  const vault = join(homedir(), 'Documents', 'MainBrain')
+  const openai = (id: string, name: string, baseUrl: string, allowMemory = true): Provider => ({
+    id,
+    name,
+    kind: 'openai',
+    baseUrl,
+    enabled: false,
+    allowMemory,
+  })
+  return {
+    commands: defaultCommands(),
+    pxpipe: pxpipeDefaults(),
+    providers: [
+      { id: 'claude', name: 'Claude (subscrição)', kind: 'claude-cli', enabled: true, allowMemory: true },
+      { id: 'codex', name: 'ChatGPT (subscrição)', kind: 'codex-cli', enabled: true, allowMemory: true },
+      openai('gemini', 'Gemini (chave AI Studio)', 'https://generativelanguage.googleapis.com/v1beta/openai'),
+      openai('openrouter', 'OpenRouter (modelos grátis)', 'https://openrouter.ai/api/v1', false),
+      openai('nvidia', 'NVIDIA Build', 'https://integrate.api.nvidia.com/v1', false),
+      openai('ollama', 'Ollama (local)', 'http://127.0.0.1:11434/v1'),
+    ],
+    models: [
+      model('claude', 'opus', 'Claude Opus'),
+      model('claude', 'sonnet', 'Claude Sonnet'),
+      model('claude', 'haiku', 'Claude Haiku', []),
+      model('claude', 'fable', 'Claude Fable'),
+      ...codexModels(),
+      model('openrouter', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'Nemotron 3 Ultra (grátis)', ['low', 'medium', 'high']),
+    ],
+    vaultPath: existsSync(vault) ? vault : '',
+    memoryFolder: 'Other Projects/OLIVIA/Memória do chat',
+    autoMemory: true,
+    userInstructions: 'Responde em português de Portugal, de forma clara e direta.',
+  }
+}
+
+export function getSettings(): Settings {
+  const settings = readJson<Settings>(CONFIG, defaults())
+  settings.pxpipe ??= pxpipeDefaults()
+  settings.commands ??= defaultCommands()
+  const keys = readJson<Record<string, string>>(KEYS, {})
+  for (const p of settings.providers) p.hasKey = Boolean(keys[p.id])
+  return settings
+}
+
+export function saveSettings(settings: Settings) {
+  writeJson(CONFIG, { ...settings, providers: settings.providers.map(({ hasKey: _, ...p }) => p) })
+}
+
+export function getKey(providerId: string): string {
+  return readJson<Record<string, string>>(KEYS, {})[providerId] ?? ''
+}
+
+export function setKey(providerId: string, key: string) {
+  const keys = readJson<Record<string, string>>(KEYS, {})
+  if (key) keys[providerId] = key
+  else delete keys[providerId]
+  writeJson(KEYS, keys)
+}

@@ -1,0 +1,91 @@
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import type { Conversation, Message, Project } from '../shared/types.ts'
+import { DATA_DIR } from './config.ts'
+
+const db = new DatabaseSync(join(DATA_DIR, 'olivia.db'))
+db.exec(`
+  CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS messages (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT UNIQUE NOT NULL,
+    conversation_id TEXT NOT NULL,
+    data TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS messages_conv ON messages (conversation_id, seq);
+`)
+
+type Table = 'projects' | 'conversations'
+
+function all<T>(table: Table): T[] {
+  return db.prepare(`SELECT data FROM ${table}`).all().map((r) => JSON.parse(r.data as string) as T)
+}
+
+function get<T>(table: Table, id: string): T | undefined {
+  const row = db.prepare(`SELECT data FROM ${table} WHERE id = ?`).get(id)
+  return row ? (JSON.parse(row.data as string) as T) : undefined
+}
+
+function put(table: Table, value: { id: string }) {
+  db.prepare(`INSERT OR REPLACE INTO ${table} (id, data) VALUES (?, ?)`).run(value.id, JSON.stringify(value))
+}
+
+export const projects = {
+  list: () => all<Project>('projects').sort((a, b) => a.name.localeCompare(b.name)),
+  get: (id: string) => get<Project>('projects', id),
+  save: (p: Project) => put('projects', p),
+  /** As conversas do projeto passam para "sem projeto". */
+  remove(id: string) {
+    for (const c of conversations.list().filter((c) => c.projectId === id)) {
+      conversations.save({ ...c, projectId: null, mode: 'chat' })
+    }
+    db.prepare('DELETE FROM projects WHERE id = ?').run(id)
+  },
+}
+
+export const conversations = {
+  list: () => all<Conversation>('conversations').sort((a, b) => b.updatedAt - a.updatedAt),
+  get: (id: string) => get<Conversation>('conversations', id),
+  save: (c: Conversation) => put('conversations', c),
+  remove(id: string) {
+    db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(id)
+    db.prepare('DELETE FROM conversations WHERE id = ?').run(id)
+  },
+}
+
+export const messages = {
+  list: (conversationId: string) =>
+    db
+      .prepare('SELECT data FROM messages WHERE conversation_id = ? ORDER BY seq')
+      .all(conversationId)
+      .map((r) => JSON.parse(r.data as string) as Message),
+  /** Conversas cujo texto contém o termo. */
+  search(term: string): string[] {
+    const needle = term.toLocaleLowerCase('pt')
+    const found = new Set<string>()
+    for (const row of db.prepare('SELECT data FROM messages').iterate()) {
+      const m = JSON.parse(row.data as string) as Message
+      const text = [m.content, ...m.attachments.map((a) => a.name)].join(' ')
+      if (text.toLocaleLowerCase('pt').includes(needle)) found.add(m.conversationId)
+    }
+    return [...found]
+  },
+  add(m: Omit<Message, 'id' | 'createdAt'>): Message {
+    const full: Message = { ...m, id: randomUUID(), createdAt: Date.now() }
+    db.prepare('INSERT INTO messages (id, conversation_id, data) VALUES (?, ?, ?)').run(
+      full.id,
+      full.conversationId,
+      JSON.stringify(full),
+    )
+    return full
+  },
+  /** Apaga a mensagem indicada e todas as seguintes (editar / repetir). */
+  truncateFrom(conversationId: string, messageId: string) {
+    db.prepare(
+      `DELETE FROM messages WHERE conversation_id = ?
+       AND seq >= (SELECT seq FROM messages WHERE id = ? AND conversation_id = ?)`,
+    ).run(conversationId, messageId, conversationId)
+  },
+}

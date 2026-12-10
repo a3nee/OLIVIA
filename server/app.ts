@@ -1,0 +1,250 @@
+import { randomUUID } from 'node:crypto'
+import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { extname, join, resolve, sep } from 'node:path'
+import { EFFORTS, type Conversation, type Project, type Settings } from '../shared/types.ts'
+import { send } from './chat.ts'
+import { getSettings, saveSettings, setKey } from './config.ts'
+import { conversations, messages, projects } from './db.ts'
+import { createProjectFolder, exportConversation, listNotes, projectFolder, saveNote } from './memory.ts'
+import { pxpipeStatus } from './pxpipe.ts'
+import { findCli } from './providers/process.ts'
+import { listRemoteModels } from './providers/openai.ts'
+
+const DIST = join(import.meta.dirname, '..', 'dist')
+const HOSTS = new Set(['localhost:5173', '127.0.0.1:5173'])
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+}
+
+class HttpError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+/**
+ * O servidor pode ler e alterar ficheiros, por isso só aceita pedidos da própria
+ * app: bloqueia outros sites abertos no browser (CSRF e DNS rebinding).
+ */
+function guard(req: IncomingMessage) {
+  if (!HOSTS.has(req.headers.host ?? '')) throw new HttpError(403, 'Host não permitido')
+  const origin = req.headers.origin
+  if (origin && !HOSTS.has(origin.replace(/^http:\/\//, ''))) throw new HttpError(403, 'Origem não permitida')
+  if (req.method !== 'GET' && !req.headers['content-type']?.startsWith('application/json')) {
+    throw new HttpError(415, 'Só são aceites pedidos JSON')
+  }
+}
+
+async function body(req: IncomingMessage): Promise<any> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > 30_000_000) throw new HttpError(413, 'Pedido demasiado grande')
+    chunks.push(chunk)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+}
+
+function json(res: ServerResponse, value: unknown, status = 200) {
+  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(value))
+}
+
+const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback)
+
+function conversationFrom(input: any, current: Conversation): Conversation {
+  const projectId = input.projectId === undefined ? current.projectId : input.projectId
+  const next: Conversation = {
+    ...current,
+    title: str(input.title, current.title).slice(0, 120) || current.title,
+    projectId: typeof projectId === 'string' && projects.get(projectId) ? projectId : null,
+    modelId: str(input.modelId, current.modelId),
+    effort: EFFORTS.includes(input.effort) ? input.effort : current.effort,
+    mode: ['chat', 'read', 'edit'].includes(input.mode) ? input.mode : current.mode,
+    useMemory: typeof input.useMemory === 'boolean' ? input.useMemory : current.useMemory,
+    web: typeof input.web === 'boolean' ? input.web : current.web,
+    pinned: typeof input.pinned === 'boolean' ? input.pinned : current.pinned,
+  }
+  // Mudar de projeto muda a pasta: o acesso a ficheiros tem de ser reativado.
+  if (next.projectId !== current.projectId && input.mode === undefined) next.mode = 'chat'
+  if (!next.projectId) next.mode = 'chat'
+  return next
+}
+
+function projectFrom(input: any, current: Project): Project {
+  return {
+    ...current,
+    name: str(input.name, current.name).trim().slice(0, 80) || current.name,
+    instructions: str(input.instructions, current.instructions),
+    workdir: str(input.workdir, current.workdir).trim(),
+  }
+}
+
+async function api(req: IncomingMessage, res: ServerResponse, path: string) {
+  const [resource, id, action] = path.split('/').slice(2).map(decodeURIComponent)
+  const method = req.method
+
+  if (resource === 'state' && method === 'GET') {
+    return json(res, { settings: getSettings(), projects: projects.list(), conversations: conversations.list() })
+  }
+
+  if (resource === 'search' && method === 'POST') {
+    const term = str((await body(req)).term).trim()
+    return json(res, term ? messages.search(term) : [])
+  }
+
+  if (resource === 'memory') {
+    if (method === 'GET') return json(res, await listNotes(getSettings(), projects.list()))
+    if (method === 'PUT') {
+      const input = await body(req)
+      await saveNote(getSettings(), { name: str(input.name), content: str(input.content) })
+      return json(res, {})
+    }
+  }
+
+  if (resource === 'pxpipe' && method === 'GET') return json(res, await pxpipeStatus(getSettings().pxpipe))
+
+  if (resource === 'settings' && method === 'PUT') {
+    const input = (await body(req)) as Settings
+    if (!Array.isArray(input.providers) || !Array.isArray(input.models)) throw new HttpError(400, 'Definições inválidas')
+    saveSettings({ ...getSettings(), ...input })
+    return json(res, getSettings())
+  }
+
+  if (resource === 'providers' && id) {
+    const provider = getSettings().providers.find((p) => p.id === id)
+    if (!provider) throw new HttpError(404, 'Fornecedor desconhecido')
+    if (action === 'key' && method === 'PUT') {
+      setKey(id, str((await body(req)).key).trim())
+      return json(res, getSettings())
+    }
+    if (action === 'models' && method === 'GET') {
+      if (provider.kind === 'openai') return json(res, await listRemoteModels(provider))
+      return json(res, [])
+    }
+    if (action === 'status' && method === 'GET') {
+      const cli = provider.kind === 'claude-cli' ? 'claude' : 'codex'
+      return json(res, { installed: provider.kind === 'openai' || Boolean(findCli(cli)) })
+    }
+  }
+
+  if (resource === 'projects') {
+    if (!id && method === 'POST') {
+      const empty: Project = { id: randomUUID(), name: 'Novo projeto', instructions: '', vaultFolder: '', workdir: '', createdAt: Date.now() }
+      const project = projectFrom(await body(req), empty)
+      // A pasta na vault é sempre automática, a partir do nome.
+      project.vaultFolder = projectFolder(getSettings(), project)
+      await createProjectFolder(getSettings(), project)
+      projects.save(project)
+      return json(res, project, 201)
+    }
+    const current = id ? projects.get(id) : undefined
+    if (!current) throw new HttpError(404, 'Projeto não encontrado')
+    if (method === 'PATCH') {
+      const project = projectFrom(await body(req), current)
+      projects.save(project)
+      return json(res, project)
+    }
+    if (method === 'DELETE') {
+      projects.remove(current.id)
+      return json(res, {})
+    }
+  }
+
+  if (resource === 'conversations') {
+    if (!id && method === 'POST') {
+      const input = await body(req)
+      const now = Date.now()
+      const empty: Conversation = {
+        id: randomUUID(), title: 'Nova conversa', projectId: null, modelId: '', effort: 'medium',
+        mode: 'chat', useMemory: true, web: false, pinned: false, createdAt: now, updatedAt: now,
+      }
+      const conversation = conversationFrom({ ...input, mode: input.mode ?? 'chat' }, empty)
+      conversations.save(conversation)
+      return json(res, conversation, 201)
+    }
+    const current = id ? conversations.get(id) : undefined
+    if (!current) throw new HttpError(404, 'Conversa não encontrada')
+
+    if (!action && method === 'GET') return json(res, messages.list(current.id))
+    if (!action && method === 'DELETE') {
+      conversations.remove(current.id)
+      return json(res, {})
+    }
+    if (!action && method === 'PATCH') {
+      const next = conversationFrom(await body(req), current)
+      conversations.save(next)
+      return json(res, next)
+    }
+    if (action === 'export' && method === 'POST') {
+      return json(res, { path: await exportConversation(getSettings(), current, messages.list(current.id)) })
+    }
+    if (action === 'send' && method === 'POST') {
+      const input = await body(req)
+      const attachments = (Array.isArray(input.attachments) ? input.attachments : []).map((a: any) => ({
+        name: str(a.name, 'ficheiro'),
+        text: str(a.text),
+        ...(str(a.image).startsWith('data:image/') ? { image: a.image as string } : {}),
+      }))
+      const content = str(input.content)
+      if (!content.trim() && !attachments.length) throw new HttpError(400, 'Mensagem vazia')
+
+      const abort = new AbortController()
+      res.on('close', () => abort.abort())
+      const emit = (event: unknown) => {
+        if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+        if (!res.destroyed) res.write(`data: ${JSON.stringify(event)}\n\n`)
+      }
+      const options = { replaceFrom: str(input.replaceFrom) || undefined, modelId: str(input.modelId) || undefined }
+      await send(current, { content, attachments, ...options }, emit, abort.signal)
+      return res.end()
+    }
+  }
+
+  throw new HttpError(404, 'Rota desconhecida')
+}
+
+function serveStatic(res: ServerResponse, path: string) {
+  let file = resolve(DIST, '.' + path)
+  if (!file.startsWith(DIST + sep) || !existsSync(file) || !statSync(file).isFile()) file = join(DIST, 'index.html')
+  if (!existsSync(file)) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+    return res.end('Interface não construída. Corre: npm run build')
+  }
+  res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream' })
+  createReadStream(file).pipe(res)
+}
+
+/** Arranca o servidor só neste PC e devolve a porta usada (0 = uma livre). */
+export function startServer(port: number): Promise<number> {
+  const server = createServer(async (req, res) => {
+    try {
+      guard(req)
+      const path = new URL(req.url ?? '/', 'http://localhost').pathname
+      if (path.startsWith('/api/')) await api(req, res, path)
+      else serveStatic(res, path)
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500
+      if (res.headersSent) res.end()
+      else json(res, { error: (e as Error).message }, status)
+      if (status === 500) console.error(e)
+    }
+  })
+  return new Promise((done, fail) => {
+    server.once('error', fail)
+    server.listen(port, '127.0.0.1', () => {
+      const actual = (server.address() as AddressInfo).port
+      HOSTS.add(`127.0.0.1:${actual}`).add(`localhost:${actual}`)
+      done(actual)
+    })
+  })
+}

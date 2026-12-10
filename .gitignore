@@ -1,0 +1,8 @@
+node_modules/
+dist/
+electron-dist/
+release/
+# conversas, definições e chaves de API
+data/
+.env
+*.log

@@ -1,0 +1,76 @@
+{
+  "name": "olivia",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:server": "node --watch-path=server --watch-path=shared server/index.ts",
+    "dev:web": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server/index.ts",
+    "test": "node --test tests/*.test.ts",
+    "build:app": "npm run build && esbuild electron/main.ts --bundle --platform=node --format=esm --external:electron --external:electron-updater --outfile=electron-dist/main.js && node -e \"fs.copyFileSync('electron/preload.cjs','electron-dist/preload.cjs')\"",
+    "app": "npm run build:app && electron .",
+    "dist": "npm run build:app && electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "productName": "OLIVIA",
+  "description": "Assistente pessoal OLIVIA",
+  "author": "António Nunes",
+  "main": "electron-dist/main.js",
+  "build": {
+    "appId": "pt.antonionunes.olivia",
+    "productName": "OLIVIA",
+    "files": [
+      "dist/**",
+      "electron-dist/**",
+      "build/tray.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "artifactName": "OLIVIA-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "a3nee",
+      "repo": "OLIVIA",
+      "releaseType": "release"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/a3nee/OLIVIA.git"
+  }
+}

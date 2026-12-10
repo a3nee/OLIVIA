@@ -1,0 +1,326 @@
+import { useEffect, useRef, useState } from 'react'
+import { AUTO, EFFORT_LABELS, type AppState, type Attachment, type Conversation, type Message } from '../../shared/types.ts'
+import { api, stream } from '../api.ts'
+import type { Draft } from '../App.tsx'
+import { speak, stopSpeaking } from '../speech.ts'
+import { Composer } from './Composer.tsx'
+import { Dropdown } from './Dropdown.tsx'
+import { Icon } from './Icon.tsx'
+import { Markdown } from './Markdown.tsx'
+
+interface Props {
+  conversationId: string | null
+  state: AppState
+  draft: Draft
+  onDraft: (d: Draft) => void
+  onCreated: (id: string) => void
+  onConversation: (c: Conversation) => void
+  onSettings: () => void
+  onError: (message: string) => void
+}
+
+/** Resposta em curso, guardada por conversa para sobreviver à troca de ecrã. */
+interface Live {
+  text: string
+  activity: string[]
+  route?: string
+  abort: AbortController
+}
+
+const running = new Map<string, Live>()
+let notify = () => {}
+
+const hideMemoryTags = (text: string) => text.replace(/<memoria>[\s\S]*?(<\/memoria>|$)|<(m(e(m(o(r(ia?)?)?)?)?)?)?$/gi, '')
+
+export function Chat(props: Props) {
+  const { conversationId, state, draft } = props
+  const [messages, setMessages] = useState<Message[]>([])
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
+  const [, setTick] = useState(0)
+  const [notice, setNotice] = useState('')
+  const [speaking, setSpeaking] = useState('')
+  const end = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  const current = useRef(conversationId)
+  current.current = conversationId
+
+  const conversation = state.conversations.find((c) => c.id === conversationId)
+  const settings = conversation ?? draft
+  const enabled = state.settings.models.filter(
+    (m) => m.enabled && state.settings.providers.find((p) => p.id === m.providerId)?.enabled,
+  )
+  const known = settings.modelId === AUTO || enabled.some((m) => m.id === settings.modelId)
+  const modelId = known ? settings.modelId : conversation ? '' : AUTO
+  const project = state.projects.find((p) => p.id === settings.projectId)
+  const live = conversationId ? running.get(conversationId) : undefined
+
+  notify = () => setTick((t) => t + 1)
+
+  const load = (id: string) =>
+    api<Message[]>(`conversations/${id}`).then(
+      (list) => current.current === id && setMessages(list),
+      (e) => props.onError(e.message),
+    )
+
+  useEffect(() => {
+    setMessages([])
+    setEditing(null)
+    setNotice('')
+    setSpeaking('')
+    stopSpeaking()
+    follow.current = true
+    if (conversationId) void load(conversationId)
+  }, [conversationId])
+
+  useEffect(() => {
+    if (follow.current) end.current?.scrollIntoView({ block: 'end' })
+  })
+
+  const change = async (patch: Partial<Draft>) => {
+    if (patch.modelId) localStorage.setItem('model', patch.modelId)
+    if (patch.effort) localStorage.setItem('effort', patch.effort)
+    if (!conversation) return props.onDraft({ ...draft, ...patch })
+    try {
+      props.onConversation(await api<Conversation>(`conversations/${conversation.id}`, 'PATCH', patch))
+    } catch (e) {
+      props.onError((e as Error).message)
+    }
+  }
+
+  const send = async (content: string, attachments: Attachment[], replaceFrom?: string, once?: string) => {
+    if (!modelId || !enabled.length) return props.onError('Ativa pelo menos um modelo nas definições.')
+    props.onError('')
+    follow.current = true
+    let id = conversationId
+    try {
+      if (!id) {
+        const created = await api<Conversation>('conversations', 'POST', { ...draft, modelId })
+        id = created.id
+        current.current = id
+        props.onConversation(created)
+        props.onCreated(id)
+      }
+      if (running.has(id)) return
+      const entry: Live = { text: '', activity: [], abort: new AbortController() }
+      running.set(id, entry)
+      if (replaceFrom) setMessages((list) => list.slice(0, list.findIndex((m) => m.id === replaceFrom)))
+      notify()
+      await stream(`conversations/${id}/send`, { content, attachments, replaceFrom, modelId: once }, entry.abort.signal, (event) => {
+        if (event.type === 'delta') entry.text += event.text
+        if (event.type === 'activity') entry.activity.push(event.text)
+        if (event.type === 'route') entry.route = event.label
+        if (event.type === 'user') {
+          if (current.current === id) setMessages((list) => [...list.filter((m) => m.id !== event.message.id), event.message])
+        }
+        if (event.type === 'done') {
+          running.delete(id!)
+          // Avisa quando a resposta chega e a app não está à frente.
+          if (window.olivia && !document.hasFocus()) {
+            new Notification('OLIVIA', { body: event.message.content.slice(0, 140) || event.message.error, silent: true })
+          }
+          props.onConversation(event.conversation)
+          if (current.current === id) setMessages((list) => [...list.filter((m) => m.id !== event.message.id), event.message])
+        }
+        notify()
+      })
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') props.onError((e as Error).message)
+    } finally {
+      if (id) {
+        const aborted = running.get(id)?.abort.signal.aborted
+        running.delete(id)
+        notify()
+        // O servidor guarda a resposta parcial depois de a ligação fechar.
+        if (aborted) setTimeout(() => current.current === id && load(id!), 600)
+      }
+    }
+  }
+
+  const regenerate = (once?: string) => {
+    const last = [...messages].reverse().find((m) => m.role === 'user')
+    if (last) void send(last.content, last.attachments, last.id, once)
+  }
+
+  const retryOptions = [
+    { value: AUTO, label: 'Auto' },
+    ...enabled.map((m) => ({ value: m.id, label: m.label })),
+  ]
+
+  const toggleSpeech = (m: Message) => {
+    if (speaking === m.id) {
+      stopSpeaking()
+      return setSpeaking('')
+    }
+    setSpeaking(m.id)
+    speak(m.content, () => setSpeaking((id) => (id === m.id ? '' : id)))
+  }
+
+  const exportToVault = async () => {
+    try {
+      const { path } = await api<{ path: string }>(`conversations/${conversationId}/export`, 'POST')
+      setNotice(`Guardada em ${path}`)
+      setTimeout(() => setNotice(''), 4000)
+    } catch (e) {
+      props.onError((e as Error).message)
+    }
+  }
+
+  const hour = new Date().getHours()
+  const greeting = hour < 6 || hour >= 20 ? 'Boa noite' : hour < 13 ? 'Bom dia' : 'Boa tarde'
+  const empty = !messages.length && !live
+
+  return (
+    <div className={empty ? 'chat is-empty' : 'chat'}>
+      <header className="bar">
+        <strong>{conversation?.title ?? 'Nova conversa'}</strong>
+        {project && <span className="chip">{project.name}</span>}
+        <span className="spacer" />
+        {notice && <small className="notice">{notice}</small>}
+        {conversation && messages.length > 0 && state.settings.vaultPath && (
+          <button className="ghost" onClick={exportToVault} title="Guardar conversa no Obsidian" aria-label="Guardar no Obsidian">
+            <Icon name="save" />
+          </button>
+        )}
+      </header>
+
+      <div
+        className="messages"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        }}
+      >
+        {empty && (
+          <div className="empty">
+            <img className="mark big" src="/logo.png" alt="" />
+            <h1>{greeting}. Em que posso ajudar?</h1>
+            {!enabled.length && (
+              <button className="primary" onClick={props.onSettings}>
+                Ativar um modelo
+              </button>
+            )}
+          </div>
+        )}
+
+        {messages.map((m, i) => (
+          <article key={m.id} className={m.role}>
+            {m.role === 'user' ? (
+              editing?.id === m.id ? (
+                <div className="editor">
+                  <textarea autoFocus value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })} />
+                  <div>
+                    <button onClick={() => setEditing(null)}>Cancelar</button>
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        setEditing(null)
+                        void send(editing.text, m.attachments, m.id)
+                      }}
+                    >
+                      Enviar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="bubble">
+                    {m.attachments.map((a, j) =>
+                      a.image ? (
+                        <img key={j} className="shot" src={a.image} alt={a.name} />
+                      ) : (
+                        <span key={j} className="chip">
+                          <Icon name="clip" /> {a.name}
+                        </span>
+                      ),
+                    )}
+                    <p>{m.content}</p>
+                  </div>
+                  {!live && (
+                    <button className="edit" onClick={() => setEditing({ id: m.id, text: m.content })}>
+                      Editar
+                    </button>
+                  )}
+                </>
+              )
+            ) : (
+              <>
+                <Activity list={m.activity} />
+                <Markdown text={m.content} />
+                {m.error && <p className="error">{m.error}</p>}
+                {m.saved.map((fact) => (
+                  <p key={fact} className="saved">
+                    <Icon name="brain" /> Guardado na memória: {fact}
+                  </p>
+                ))}
+                <div className="meta">
+                  {m.modelLabel}
+                  {m.effort && ` · ${EFFORT_LABELS[m.effort]}`}
+                  <button className="link" onClick={() => navigator.clipboard.writeText(m.content)}>
+                    Copiar
+                  </button>
+                  <button className="link" onClick={() => toggleSpeech(m)}>
+                    {speaking === m.id ? 'Parar voz' : 'Ouvir'}
+                  </button>
+                  {i === messages.length - 1 && !live && (
+                    <>
+                      <button className="link" onClick={() => regenerate()}>
+                        Repetir
+                      </button>
+                      <Dropdown
+                        align="left"
+                        title="Repetir com outro modelo"
+                        placeholder="com…"
+                        value=""
+                        options={retryOptions}
+                        onChange={regenerate}
+                      />
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </article>
+        ))}
+
+        {live && (
+          <article className="assistant">
+            <Activity list={live.activity} />
+            {live.route && <p className="meta">{live.route}</p>}
+            <Markdown text={hideMemoryTags(live.text)} />
+            <span className="typing" aria-label="A responder" />
+          </article>
+        )}
+        <div ref={end} />
+      </div>
+
+      <Composer
+        key={conversationId ?? 'novo'}
+        state={state}
+        settings={settings}
+        models={enabled}
+        modelId={modelId}
+        busy={Boolean(live)}
+        onChange={change}
+        onSend={send}
+        onStop={() => live?.abort.abort()}
+        onError={props.onError}
+      />
+    </div>
+  )
+}
+
+function Activity({ list }: { list: string[] }) {
+  if (!list.length) return null
+  return (
+    <details className="activity">
+      <summary>
+        {list.length} {list.length === 1 ? 'ação' : 'ações'} · {list.at(-1)}
+      </summary>
+      <ul>
+        {list.map((a, i) => (
+          <li key={i}>{a}</li>
+        ))}
+      </ul>
+    </details>
+  )
+}

@@ -1,0 +1,292 @@
+import { useEffect, useRef, useState } from 'react'
+import { AUTO, EFFORT_LABELS, type AppState, type Attachment, type Effort, type Mode, type Model } from '../../shared/types.ts'
+import type { Draft } from '../App.tsx'
+import { Dropdown, type Option } from './Dropdown.tsx'
+import { Icon } from './Icon.tsx'
+
+const MAX_FILE = 200_000
+const MAX_FOLDER_FILES = 60
+const MAX_FOLDER_SIZE = 800_000
+/** Numa pasta ficam de fora dependências, ficheiros ocultos e o que costuma ter segredos. */
+const SKIPPED = /(^|\/)(\.[^/]*|node_modules|dist|build|release|__pycache__|[^/]*\.(pem|key|pfx|p12)|(secrets?|credentials)[^/]*)(\/|$)/i
+const MAX_IMAGE_SIDE = 1600
+
+/** Reduz a imagem antes de a enviar: poupa tokens e espaço. */
+async function toImage(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale)
+  canvas.height = Math.round(bitmap.height * scale)
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/jpeg', 0.9)
+}
+
+interface Props {
+  state: AppState
+  settings: Draft
+  models: Model[]
+  modelId: string
+  busy: boolean
+  onChange: (patch: Partial<Draft>) => void
+  onSend: (content: string, attachments: Attachment[]) => void
+  onStop: () => void
+  onError: (message: string) => void
+}
+
+const MODES: Option[] = [
+  { value: 'chat', label: 'Só chat', hint: 'Sem acesso a ficheiros' },
+  { value: 'read', label: 'Ler ficheiros', hint: 'Lê a pasta do projeto' },
+  { value: 'edit', label: 'Editar ficheiros', hint: 'Lê e altera a pasta do projeto' },
+]
+
+export function Composer({ state, settings, models, modelId, busy, onChange, onSend, onStop, onError }: Props) {
+  const [text, setText] = useState('')
+  const [files, setFiles] = useState<Attachment[]>([])
+  const area = useRef<HTMLTextAreaElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
+  const [picked, setPicked] = useState(0)
+  const typed = /^\/(\S*)$/.exec(text)?.[1]
+  const matches = typed === undefined ? [] : state.settings.commands.filter((c) => c.name && c.name.startsWith(typed.toLowerCase()))
+
+  const useCommand = (index: number) => {
+    setText(`${matches[index].prompt} `)
+    setPicked(0)
+    area.current?.focus()
+  }
+
+  const auto = modelId === AUTO
+  const model = models.find((m) => m.id === modelId)
+  const provider = state.settings.providers.find((p) => p.id === model?.providerId)
+  const project = state.projects.find((p) => p.id === settings.projectId)
+  const canUseFiles = Boolean(project?.workdir) && provider?.kind !== 'openai'
+  const memoryAllowed = auto || Boolean(provider?.allowMemory)
+  const memoryOn = settings.useMemory && memoryAllowed
+  const effort = model?.efforts.includes(settings.effort) ? settings.effort : model?.efforts.at(-1)
+
+  const modelOptions: Option[] = [
+    { value: AUTO, label: 'Auto', hint: 'Escolhe o modelo e a qualidade' },
+    ...state.settings.providers.flatMap((p) =>
+      models.filter((m) => m.providerId === p.id).map((m) => ({ value: m.id, label: m.label, group: p.name })),
+    ),
+  ]
+
+  useEffect(() => {
+    const el = area.current!
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 260)}px`
+  }, [text])
+
+  useEffect(() => {
+    if (!busy) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onStop()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, onStop])
+
+  const submit = () => {
+    if (busy || (!text.trim() && !files.length)) return
+    onSend(text, files)
+    setText('')
+    setFiles([])
+  }
+
+  const attach = async (list: Iterable<File>) => {
+    for (const file of list) {
+      if (/^image\/(png|jpeg|webp|gif|bmp)$/.test(file.type)) {
+        try {
+          const image = await toImage(file)
+          setFiles((f) => [...f, { name: file.name || 'captura.jpg', text: '', image }])
+        } catch {
+          onError(`Não consegui abrir a imagem ${file.name}.`)
+        }
+        continue
+      }
+      const content = file.size > MAX_FILE ? null : await file.text()
+      if (content === null) onError(`${file.name} é demasiado grande (máx. 200 KB).`)
+      else if (content.includes('\0')) onError(`${file.name} não é um ficheiro de texto.`)
+      else setFiles((f) => [...f, { name: file.name, text: content }])
+    }
+  }
+
+  const attachFolder = async (list: FileList) => {
+    const all = [...list]
+    const found: Attachment[] = []
+    let size = 0
+    for (const file of all) {
+      // O primeiro segmento é a própria pasta escolhida.
+      const inside = file.webkitRelativePath.split('/').slice(1).join('/')
+      if (SKIPPED.test(inside) || file.size > MAX_FILE) continue
+      if (found.length >= MAX_FOLDER_FILES || size + file.size > MAX_FOLDER_SIZE) continue
+      const content = await file.text()
+      if (content.includes('\0')) continue
+      size += file.size
+      found.push({ name: file.webkitRelativePath, text: content })
+    }
+    setFiles((f) => [...f, ...found])
+    const skipped = all.length - found.length
+    if (skipped) onError(`Pasta anexada: ${found.length} ficheiros de texto. Ficaram de fora ${skipped} (binários, ocultos, dependências ou acima do limite).`)
+  }
+
+  return (
+    <div
+      className="composer"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => (e.preventDefault(), void attach(e.dataTransfer.files))}
+    >
+      {files.length > 0 && (
+        <div>
+          {files.map((f, i) => (
+            <button key={i} className="chip" onClick={() => setFiles(files.filter((_, j) => j !== i))} title="Remover">
+              {f.image ? <img src={f.image} alt="" /> : <Icon name="clip" />} {f.name} <Icon name="x" />
+            </button>
+          ))}
+        </div>
+      )}
+      {matches.length > 0 && (
+        <div className="menu commands" role="listbox" aria-label="Comandos">
+          {matches.map((c, i) => (
+            <button key={c.name} role="option" aria-selected={i === picked} onClick={() => useCommand(i)}>
+              <span>
+                /{c.name}
+                <small>{c.prompt}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea
+        ref={area}
+        autoFocus
+        placeholder="Escreve uma mensagem…"
+        value={text}
+        rows={1}
+        onChange={(e) => {
+          setText(e.target.value)
+          setPicked(0)
+        }}
+        onPaste={(e) => {
+          if (!e.clipboardData.files.length) return
+          e.preventDefault()
+          void attach(e.clipboardData.files)
+        }}
+        onKeyDown={(e) => {
+          if (matches.length) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              const step = e.key === 'ArrowDown' ? 1 : -1
+              return setPicked((picked + step + matches.length) % matches.length)
+            }
+            if (e.key === 'Enter' || e.key === 'Tab') {
+              e.preventDefault()
+              return useCommand(Math.min(picked, matches.length - 1))
+            }
+            if (e.key === 'Escape') return setText('')
+          }
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            submit()
+          }
+        }}
+      />
+      <div className="toolbar">
+        <Dropdown
+          bare
+          align="left"
+          title="Anexar"
+          placeholder={<Icon name="clip" />}
+          value=""
+          options={[
+            { value: 'file', label: 'Carregar ficheiro', hint: 'Imagens ou texto' },
+            { value: 'folder', label: 'Carregar pasta', hint: 'Os ficheiros de texto lá dentro' },
+          ]}
+          onChange={(kind) => (kind === 'file' ? fileInput : folderInput).current?.click()}
+        />
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            if (e.target.files) void attach([...e.target.files])
+            e.target.value = ''
+          }}
+        />
+        <input
+          ref={folderInput}
+          type="file"
+          hidden
+          {...{ webkitdirectory: '' }}
+          onChange={(e) => {
+            const list = e.target.files
+            if (list) void attachFolder(list).then(() => (e.target.value = ''))
+          }}
+        />
+
+        {settings.mode === 'chat' && provider?.kind !== 'openai' && (
+          <button className={settings.web ? 'ghost on' : 'ghost'} aria-pressed={settings.web} onClick={() => onChange({ web: !settings.web })}>
+            <Icon name="globe" /> Web
+          </button>
+        )}
+
+        <button
+          className={memoryOn ? 'ghost on' : 'ghost'}
+          aria-pressed={memoryOn}
+          disabled={!memoryAllowed || !state.settings.vaultPath}
+          onClick={() => onChange({ useMemory: !settings.useMemory })}
+          title={memoryAllowed ? 'Memória do Obsidian' : 'Memória bloqueada para este fornecedor (ver Definições)'}
+        >
+          <Icon name="brain" /> Memória
+        </button>
+
+        {canUseFiles && (
+          <Dropdown
+            align="left"
+            title={`Acesso a ${project!.workdir}`}
+            value={settings.mode}
+            options={MODES}
+            onChange={(mode) => onChange({ mode: mode as Mode })}
+          />
+        )}
+
+        <span className="spacer" />
+
+        <Dropdown
+          title="Modelo"
+          placeholder="Escolhe um modelo"
+          value={modelId}
+          options={modelOptions}
+          onChange={(id) => onChange({ modelId: id })}
+        />
+        {model && effort && (
+          <Dropdown
+            title="Qualidade da resposta"
+            value={effort}
+            options={model.efforts.map((e) => ({ value: e, label: EFFORT_LABELS[e] }))}
+            onChange={(e) => onChange({ effort: e as Effort })}
+          />
+        )}
+
+        {busy ? (
+          <button className="send" onClick={onStop} title="Parar (Esc)" aria-label="Parar">
+            <Icon name="stop" />
+          </button>
+        ) : (
+          <button
+            className="send"
+            onClick={submit}
+            disabled={!modelId || (!text.trim() && !files.length)}
+            title="Enviar (Enter)"
+            aria-label="Enviar"
+          >
+            <Icon name="up" />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

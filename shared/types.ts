@@ -1,0 +1,146 @@
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type Effort = (typeof EFFORTS)[number]
+
+export const EFFORT_LABELS: Record<Effort, string> = {
+  low: 'Baixo',
+  medium: 'Médio',
+  high: 'Alto',
+  xhigh: 'Extra Alto',
+  max: 'Máximo',
+}
+
+/** chat = sem acesso ao PC; read = lê a pasta do projeto; edit = lê e altera. */
+export type Mode = 'chat' | 'read' | 'edit'
+
+/** modelId especial: a app escolhe o modelo e o esforço para cada mensagem. */
+export const AUTO = 'auto'
+
+export type ProviderKind = 'claude-cli' | 'codex-cli' | 'openai'
+
+export interface Provider {
+  id: string
+  name: string
+  kind: ProviderKind
+  enabled: boolean
+  baseUrl?: string
+  /** Se este fornecedor pode receber as notas da memória. */
+  allowMemory: boolean
+  /** Só informativo para a interface; a chave nunca sai do servidor. */
+  hasKey?: boolean
+}
+
+export interface Model {
+  /** "<providerId>:<modelo>" */
+  id: string
+  providerId: string
+  model: string
+  label: string
+  efforts: Effort[]
+  enabled: boolean
+}
+
+export interface PxpipeSettings {
+  enabled: boolean
+  /** Pasta onde o PxPipe está instalado. */
+  path: string
+  port: number
+}
+
+export interface PxpipeStatus {
+  installed: boolean
+  running: boolean
+  requests: number
+  savedTokens: number
+  savedPercent: number
+}
+
+/** Pedido guardado, chamado com "/nome" na caixa de texto. */
+export interface Command {
+  name: string
+  prompt: string
+}
+
+export interface MemoryNote {
+  name: string
+  content: string
+}
+
+export interface Settings {
+  commands: Command[]
+  pxpipe: PxpipeSettings
+  providers: Provider[]
+  models: Model[]
+  vaultPath: string
+  memoryFolder: string
+  autoMemory: boolean
+  userInstructions: string
+}
+
+export interface Project {
+  id: string
+  name: string
+  instructions: string
+  /** Pasta da vault (relativa) cujas notas servem de contexto. */
+  vaultFolder: string
+  /** Pasta no PC para os modos "ler" e "editar". */
+  workdir: string
+  createdAt: number
+}
+
+export interface Conversation {
+  id: string
+  title: string
+  projectId: string | null
+  modelId: string
+  effort: Effort
+  mode: Mode
+  useMemory: boolean
+  web: boolean
+  pinned: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+export interface Attachment {
+  name: string
+  text: string
+  /** Imagem como data URL; nesse caso text fica vazio. */
+  image?: string
+}
+
+export interface Message {
+  id: string
+  conversationId: string
+  role: 'user' | 'assistant'
+  content: string
+  attachments: Attachment[]
+  activity: string[]
+  saved: string[]
+  modelLabel: string
+  effort: Effort | null
+  error: string
+  createdAt: number
+}
+
+export type StreamEvent =
+  | { type: 'user'; message: Message }
+  | { type: 'delta'; text: string }
+  | { type: 'route'; label: string }
+  | { type: 'activity'; text: string }
+  | { type: 'done'; message: Message; conversation: Conversation }
+
+export interface AppState {
+  settings: Settings
+  projects: Project[]
+  conversations: Conversation[]
+}
+
+export interface UpdateStatus {
+  state: 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'error'
+  /** Versão instalada. */
+  current: string
+  /** Versão nova, quando existe. */
+  version?: string
+  percent?: number
+  message?: string
+}

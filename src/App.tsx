@@ -1,0 +1,160 @@
+import { useCallback, useEffect, useState } from 'react'
+import { AUTO, type AppState, type Conversation, type Effort, type Project, type Settings } from '../shared/types.ts'
+import { api } from './api.ts'
+import { Chat } from './components/Chat.tsx'
+import { Icon } from './components/Icon.tsx'
+import { MemoryPanel } from './components/MemoryPanel.tsx'
+import { ProjectEditor } from './components/ProjectEditor.tsx'
+import { SettingsPanel } from './components/SettingsPanel.tsx'
+import { Sidebar } from './components/Sidebar.tsx'
+
+export type View = { kind: 'chat'; id: string | null } | { kind: 'settings' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
+
+/** Definições da próxima conversa, antes de ela existir. */
+export type Draft = Pick<Conversation, 'projectId' | 'modelId' | 'effort' | 'mode' | 'useMemory' | 'web'>
+
+const initialDraft = (): Draft => ({
+  projectId: null,
+  modelId: localStorage.getItem('model') ?? AUTO,
+  effort: (localStorage.getItem('effort') as Effort) ?? 'medium',
+  mode: 'chat',
+  useMemory: true,
+  web: false,
+})
+
+export function App() {
+  const [state, setState] = useState<AppState | null>(null)
+  const [view, setView] = useState<View>({ kind: 'chat', id: null })
+  const [draft, setDraft] = useState<Draft>(initialDraft)
+  const [error, setError] = useState('')
+  // Em ecrãs estreitos a barra lateral começa fechada.
+  const [sidebar, setSidebar] = useState(() => window.innerWidth > 760)
+
+  const reload = useCallback(() => api<AppState>('state').then(setState, (e) => setError(e.message)), [])
+  useEffect(() => void reload(), [reload])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.shiftKey) return
+      const key = e.key.toLowerCase()
+      if (key === 'n') {
+        setDraft(initialDraft())
+        setView({ kind: 'chat', id: null })
+      } else if (key === 'b') {
+        setSidebar((s) => !s)
+      } else if (key === ',') {
+        setView({ kind: 'settings' })
+      } else if (key === 'k') {
+        setSidebar(true)
+        setTimeout(() => document.getElementById('search')?.focus())
+      } else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const run = (promise: Promise<unknown>) => promise.then(reload).catch((e) => setError(e.message))
+
+  if (!state) return <div className="loading">{error || 'A carregar…'}</div>
+
+  const go = (next: View) => {
+    setView(next)
+    if (window.innerWidth <= 760) setSidebar(false)
+    setError('')
+  }
+
+  const newChat = (projectId: string | null = null) => {
+    setDraft({ ...initialDraft(), projectId })
+    go({ kind: 'chat', id: null })
+  }
+
+  const upsert = (conversation: Conversation) =>
+    setState(
+      (s) =>
+        s && {
+          ...s,
+          conversations: [conversation, ...s.conversations.filter((c) => c.id !== conversation.id)].sort(
+            (a, b) => b.updatedAt - a.updatedAt,
+          ),
+        },
+    )
+
+  const editing = view.kind === 'project' ? state.projects.find((p) => p.id === view.id) : undefined
+
+  return (
+    <div className={sidebar ? 'app' : 'app collapsed'}>
+      <Sidebar
+        state={state}
+        view={view}
+        onOpen={go}
+        onNewChat={newChat}
+        onRename={(c, title) => run(api(`conversations/${c.id}`, 'PATCH', { title }))}
+        onPin={(c) => run(api(`conversations/${c.id}`, 'PATCH', { pinned: !c.pinned }))}
+        onDelete={(c) => {
+          if (view.kind === 'chat' && view.id === c.id) newChat()
+          run(api(`conversations/${c.id}`, 'DELETE'))
+        }}
+      />
+      <main>
+        {error && (
+          <div className="banner" role="alert">
+            {error}
+            <button className="ghost" onClick={() => setError('')} aria-label="Fechar">
+              <Icon name="x" />
+            </button>
+          </div>
+        )}
+        {view.kind === 'chat' && (
+          <Chat
+            conversationId={view.id}
+            state={state}
+            draft={draft}
+            onDraft={setDraft}
+            onCreated={(id) => setView({ kind: 'chat', id })}
+            onConversation={upsert}
+            onSettings={() => go({ kind: 'settings' })}
+            onError={setError}
+          />
+        )}
+        {view.kind === 'settings' && (
+          <SettingsPanel
+            settings={state.settings}
+            onChange={(settings: Settings) => setState((s) => s && { ...s, settings })}
+            onError={setError}
+          />
+        )}
+        {view.kind === 'memory' && <MemoryPanel onError={setError} />}
+        {view.kind === 'project' && (
+          <ProjectEditor
+            key={view.id ?? 'novo'}
+            project={editing}
+            base={state.settings.memoryFolder.split('/').slice(0, -1).join('/')}
+            onSave={async (values) => {
+              try {
+                const saved = await api<Project>(
+                  editing ? `projects/${editing.id}` : 'projects',
+                  editing ? 'PATCH' : 'POST',
+                  values,
+                )
+                await reload()
+                newChat(saved.id)
+              } catch (e) {
+                setError((e as Error).message)
+              }
+            }}
+            onDelete={() => {
+              if (!editing) return
+              newChat()
+              run(api(`projects/${editing.id}`, 'DELETE'))
+            }}
+          />
+        )}
+      </main>
+      {/* Fica depois das zonas de arrastar a janela, senão elas engolem o clique. */}
+      <button className="ghost menu-toggle" onClick={() => setSidebar(!sidebar)} aria-label="Barra lateral" title="Ctrl+B">
+        <Icon name="sidebar" />
+      </button>
+    </div>
+  )
+}
