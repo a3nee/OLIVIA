@@ -18,7 +18,9 @@ button:active:not(:disabled) { transform: scale(.97); }
 aside { background: var(--surface); }
 .brand { font-size: 12.5px; }
 aside li, .nav { transition: background .12s; }
-aside li.active { background: var(--raised); box-shadow: inset 2px 0 0 var(--accent); }
+aside li { position: relative; }
+aside li.active { background: var(--raised); }
+aside li.active::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 0 99px 99px 0; background: var(--accent); }
 aside h4 { margin-top: 18px; }
 
 /* Mensagens. */
