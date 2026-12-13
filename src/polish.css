@@ -41,7 +41,9 @@ article.user button.edit { margin-top: 2px; }
 .answer .table { box-shadow: 0 1px 2px var(--shadow); }
 .code { box-shadow: 0 1px 2px var(--shadow); }
 .code header { text-transform: lowercase; letter-spacing: .03em; }
-.answer blockquote { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.answer blockquote { position: relative; margin: 6px 0 18px; padding: 13px 18px 13px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--soft); font-size: 15px; }
+.answer blockquote::before { content: ''; position: absolute; left: 11px; top: 12px; bottom: 12px; width: 3px; border-radius: 99px; background: var(--line-strong); }
+.answer blockquote strong { color: var(--strong); }
 
 /* Atividade e erros em cartões. */
 .activity { border: 1px solid var(--line); border-left: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 6px 12px; }
