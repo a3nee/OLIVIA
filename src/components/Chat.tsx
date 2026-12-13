@@ -256,7 +256,15 @@ export function Chat(props: Props) {
           <div className="empty">
             <img className="mark big" src="/logo.png" alt="" />
             <h1>{greeting}. Em que posso ajudar?</h1>
-            {!enabled.length && (
+            {enabled.length ? (
+              <div className="suggestions">
+                {['Resume um texto', 'Ajuda-me a escrever um email', 'Explica um conceito', 'Gera uma imagem'].map((s) => (
+                  <button key={s} onClick={() => void send(s, [])}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            ) : (
               <button className="primary" onClick={props.onSettings}>
                 Ativar um modelo
               </button>
@@ -377,7 +385,11 @@ export function Chat(props: Props) {
                 </div>
               </div>
             ))}
-            <span className="typing" aria-label="A responder" />
+            <span className="typing" role="status" aria-label="A responder">
+              <i />
+              <i />
+              <i />
+            </span>
           </article>
         )}
         <div ref={end} />

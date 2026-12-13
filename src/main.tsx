@@ -3,6 +3,7 @@ import { App } from './App.tsx'
 import './styles.css'
 import './answer.css'
 import './settings.css'
+import './polish.css'
 import { startTheme } from './theme.ts'
 
 // Na app de PC a barra da janela é desenhada pela própria interface.
