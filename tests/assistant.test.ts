@@ -217,3 +217,71 @@ test('só apaga instaladores antigos', async () => {
   const files = ['OLIVIA-Setup-0.5.3.exe', 'OLIVIA-Setup-0.9.0.exe', 'OLIVIA-Setup-0.10.0.exe', 'outro.exe']
   assert.deepEqual(staleInstallers(files, '0.9.0'), ['OLIVIA-Setup-0.5.3.exe', 'OLIVIA-Setup-0.9.0.exe'])
 })
+
+test('o Auto conhece o custo dos modelos e não gasta uma escolha num olá', async () => {
+  const { costOf, isSmallTalk } = await import('../server/router.ts')
+  assert.equal(costOf('haiku'), 'barato')
+  assert.equal(costOf('gpt-6-luna'), 'barato')
+  assert.equal(costOf('sonnet'), 'médio')
+  assert.equal(costOf('opus'), 'caro')
+  assert.equal(costOf('gpt-6.2-sol'), 'caro')
+  assert.equal(costOf('fable'), 'muito caro')
+  assert.equal(costOf('nvidia/nemotron-3-ultra-550b-a55b:free'), 'barato')
+  assert.equal(isSmallTalk('Olá Olivia!'), true)
+  assert.equal(isSmallTalk('obrigado'), true)
+  assert.equal(isSmallTalk('ok, agora refaz o login'), false)
+  assert.equal(isSmallTalk('Faz-me um site'), false)
+})
+
+test('um projeto novo fica sempre numa pasta nova, com um nome seguro', async () => {
+  const { folderName, freeFolder } = await import('../server/build.ts')
+  const { mkdirSync, mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  assert.equal(folderName('Loja de Ténis'), 'loja-de-tenis')
+  assert.equal(folderName('../../Windows'), 'windows')
+  assert.equal(folderName('CON'), 'projeto-con')
+  assert.equal(folderName('!!!'), 'projeto')
+  const base = mkdtempSync(join(tmpdir(), 'olivia-projetos-'))
+  try {
+    assert.equal(freeFolder('Jogo', base), join(base, 'jogo'))
+    mkdirSync(join(base, 'jogo'))
+    assert.equal(freeFolder('Jogo', base), join(base, 'jogo-2'))
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('só se oferece criar projetos quando há alguém para o autorizar', () => {
+  assert.match(actionsNote('app', true), /projeto\.criar/)
+  assert.doesNotMatch(actionsNote('app'), /projeto\.criar/)
+})
+
+test('lê os limites de utilização do Claude e do Codex', async () => {
+  const { parseClaude, parseCodex, parseReset } = await import('../server/usage.ts')
+  const now = new Date(2026, 11, 17, 13, 48)
+  const report = [
+    'You are currently using your subscription to power your Claude Code usage',
+    '',
+    'Current session: 59% used · resets Dec 17, 2:20pm (Europe/Lisbon)',
+    'Current week (all models): 14% used · resets Dec 21, 11pm (Europe/Lisbon)',
+    'Current week (Opus): 3% used',
+    '  87% of your usage came from subagent-heavy sessions',
+  ].join('\n')
+  assert.deepEqual(parseClaude(report, now), [
+    { label: 'Sessão (5 horas)', weekly: false, percent: 59, resetsAt: new Date(2026, 11, 17, 14, 20).getTime() },
+    { label: 'Semanal', weekly: true, percent: 14, resetsAt: new Date(2026, 11, 21, 23, 0).getTime() },
+    { label: 'Semanal · Opus', weekly: false, percent: 3, resetsAt: null },
+  ])
+  assert.equal(parseReset('Jan 2, 9am', now), new Date(2027, 0, 2, 9, 0).getTime())
+  assert.equal(parseReset('1am', now), new Date(2026, 11, 18, 1, 0).getTime())
+  assert.equal(parseReset('brevemente', now), null)
+  assert.deepEqual(
+    parseCodex({ rateLimits: { primary: { usedPercent: 41.6, windowDurationMins: 300, resetsAt: 100 }, secondary: { usedPercent: 7, windowDurationMins: 10080, resetsAt: null } } }),
+    [
+      { label: 'Sessão (5 horas)', weekly: false, percent: 42, resetsAt: 100_000 },
+      { label: 'Semanal', weekly: true, percent: 7, resetsAt: null },
+    ],
+  )
+  assert.deepEqual(parseCodex({}), [])
+})

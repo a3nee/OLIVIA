@@ -61,3 +61,8 @@ export function lock() {
   start('rundll32.exe', ['user32.dll,LockWorkStation'])
   return 'Computador bloqueado.'
 }
+
+/** Mostra uma pasta no gestor de ficheiros. */
+export function openFolder(path: string) {
+  start(process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open', [path])
+}

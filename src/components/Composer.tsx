@@ -90,6 +90,16 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
     return () => window.removeEventListener('keydown', onKey)
   }, [busy, onStop])
 
+  // As sugestões do ecrã inicial escrevem o começo do pedido aqui.
+  useEffect(() => {
+    const fill = (event: Event) => {
+      setText((event as CustomEvent<string>).detail)
+      area.current?.focus()
+    }
+    window.addEventListener('olivia:prefill', fill)
+    return () => window.removeEventListener('olivia:prefill', fill)
+  }, [])
+
   const voice = useDictation(
     (said) => {
       setText((t) => (t.trim() ? `${t.trimEnd()} ${said}` : said))

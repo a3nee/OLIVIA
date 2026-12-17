@@ -14,7 +14,9 @@ import { answerPermission, send } from './chat.ts'
 import { addSuggestedModels, getKey, getSettings, saveSettings, setKey } from './config.ts'
 import { conversations, messages, projects } from './db.ts'
 import { createProjectFolder, exportConversation, listNotes, projectFolder, saveNote } from './memory.ts'
+import { openFolder } from './pc.ts'
 import { pxpipeStatus } from './pxpipe.ts'
+import { usage } from './usage.ts'
 import { azureSpeech, synthesize } from './tts.ts'
 import { findCli } from './providers/process.ts'
 import { listRemoteModels } from './providers/openai.ts'
@@ -139,6 +141,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     }
   }
 
+  if (resource === 'usage' && method === 'GET') return json(res, await usage(id === 'fresh'))
+
   if (resource === 'artifacts' && method === 'GET') {
     const all = conversations.list().flatMap((c) => artifactsFrom(c, messages.list(c.id)))
     return json(res, all.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200))
@@ -225,6 +229,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     }
     const current = id ? projects.get(id) : undefined
     if (!current) throw new HttpError(404, 'Projeto não encontrado')
+    if (action === 'open' && method === 'POST') {
+      // Só abre uma pasta: um caminho para um programa seria executado pelo Explorador.
+      if (!current.workdir || !existsSync(current.workdir) || !statSync(current.workdir).isDirectory()) throw new HttpError(404, 'A pasta deste projeto já não existe.')
+      openFolder(current.workdir)
+      return json(res, {})
+    }
     if (method === 'PATCH') {
       const project = projectFrom(await body(req), current)
       projects.save(project)

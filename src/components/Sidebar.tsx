@@ -4,6 +4,7 @@ import { api } from '../api.ts'
 import type { View } from '../App.tsx'
 import { Icon } from './Icon.tsx'
 import { UpdateButton, UpdateNotice } from './Update.tsx'
+import { UsageButton } from './Usage.tsx'
 
 interface Props {
   state: AppState
@@ -187,6 +188,7 @@ export function Sidebar({ state, view, voiceOn, onVoice, onOpen, onNewChat, onRe
           <Icon name="gear" />
         </button>
         <UpdateButton />
+        <UsageButton />
       </nav>
     </aside>
   )

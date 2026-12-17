@@ -24,7 +24,9 @@ Questionários: quando precisares de decisões da pessoa antes de avançar (um p
 De 1 a 4 perguntas, com 2 a 4 opções curtas cada ("varias": true deixa escolher mais do que uma). A app acrescenta a opção de escrever outra resposta. Não perguntes o que já sabes, e não escrevas nada depois do bloco.`
 
 /** O que dizer ao modelo sobre o que pode fazer no computador. */
-export function accessNote(mode: Mode, canAct: boolean, cwd: string, home: string): string {
+export function accessNote(mode: Mode, canAct: boolean, cwd: string, home: string, canBuild = false): string {
+  if (canBuild && (mode === 'chat' || !canAct))
+    return 'Nesta conversa ainda não tens uma pasta para trabalhar. Se a pessoa pedir para fazeres um projeto (site, app, jogo, programa, script com ficheiros), usa a ação projeto.criar em vez de lhe dares código para copiar. Para mexer em ficheiros que já existem, diz-lhe para mudar o seletor "Acesso", junto à caixa de texto.'
   if (!canAct)
     return 'Este modelo não consegue aceder ao computador. Se for preciso ver ou mexer em ficheiros, diz à pessoa para escolher um modelo Claude ou ChatGPT.'
   if (mode === 'chat')
