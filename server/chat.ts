@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { AUTO, type Attachment, type Conversation, type Effort, type Message, type Project, type StreamEvent } from '../shared/types.ts'
+import { AUTO, worksOnFiles, type Attachment, type Conversation, type Effort, type Message, type Project, type StreamEvent } from '../shared/types.ts'
 import { DATA_DIR, getSettings } from './config.ts'
 import { conversations, messages, projects } from './db.ts'
 import { actionsNote, extractActions, runAction, type Source } from './actions.ts'
@@ -10,13 +10,15 @@ import { BUILD_NOTE, createProject, freeFolder } from './build.ts'
 import { extractMemories, loadMemory, MEMORY_INSTRUCTION, saveFacts } from './memory.ts'
 import { runClaude } from './providers/claude.ts'
 import { runCodex } from './providers/codex.ts'
+import { runAntigravity } from './providers/antigravity.ts'
 import { runOpenAI } from './providers/openai.ts'
 import { accessNote, STYLE, VOICE_STYLE } from './prompt.ts'
 import { ensurePxpipe } from './pxpipe.ts'
+import { nearLimit, type Limit } from './usage.ts'
 import type { Run, Turn } from './providers/types.ts'
 import { candidatesFor, costOf, forVoice, route, type Choice } from './router.ts'
 
-const RUNNERS: Record<string, Run> = { 'claude-cli': runClaude, 'codex-cli': runCodex, openai: runOpenAI }
+export const RUNNERS: Record<string, Run> = { 'claude-cli': runClaude, 'codex-cli': runCodex, 'antigravity-cli': runAntigravity, openai: runOpenAI }
 
 /** Pasta vazia onde os CLIs correm quando não há acesso a ficheiros. */
 const SANDBOX = join(DATA_DIR, 'sandbox')
@@ -52,7 +54,7 @@ function withAttachments(m: Message): string {
   return [...files, m.content].join('\n\n')
 }
 
-function toTurns(history: Message[]): Turn[] {
+export function toTurns(history: Message[]): Turn[] {
   return history
     .filter((m) => m.content || m.attachments.length)
     .map((m) => ({ role: m.role, content: withAttachments(m) }))
@@ -85,6 +87,11 @@ function systemPrompt(project: Project | undefined, userInstructions: string, me
     .join('\n\n')
 }
 
+/** As instruções de uma resposta só de conversa, sem ações nem acesso ao computador. */
+export function systemFor(project: Project | undefined, userInstructions: string, memory: string, c: Choice) {
+  return systemPrompt(project, userInstructions, memory, false, `${c.model.label} (identificador "${c.model.model}", fornecedor ${c.provider.name})`, '', '')
+}
+
 export interface SendInput {
   content: string
   attachments: Attachment[]
@@ -108,9 +115,14 @@ export async function send(
   const auto = modelId === AUTO
   const needsFiles = conversation.mode !== 'chat'
   // Com o modo automático, o modelo mais pequeno pediria autorização para tudo.
-  const candidates = candidatesFor(settings, needsFiles).filter(
+  const usable = candidatesFor(settings, needsFiles).filter(
     (c) => !(auto && conversation.mode === 'auto' && /haiku/i.test(c.model.model)),
   )
+  // No Auto, uma subscrição quase no limite dá o lugar às outras, se as houver.
+  const full = auto ? nearLimit() : new Map<string, Limit>()
+  const free = usable.filter((c) => !full.has(c.provider.id))
+  const candidates = free.length ? free : usable
+  const withRoom = (list: Choice[]) => (list.some((c) => !full.has(c.provider.id)) ? list.filter((c) => !full.has(c.provider.id)) : list)
   let choice: Choice | undefined = candidatesFor(settings, auto && needsFiles).find((c) => c.model.id === modelId)
   if (auto ? !candidates.length : !choice) {
     if (auto) throw new Error('Não há modelos ativos. Ativa um nas Definições.')
@@ -155,7 +167,12 @@ export async function send(
       const quick = auto && input.voice ? forVoice(candidates) : null
       if (auto) choice = quick ?? (await route(candidates, turns, RUNNERS, SANDBOX, signal))
       let { model, provider } = choice!
-      let canAct = provider.kind !== 'openai'
+      if (free.length && free.length < usable.length) {
+        const note = [...full.values()].map((l) => `${l.name} está a ${l.percent}% do limite`).join(', ') + `. A usar ${model.label}`
+        activity.push(note)
+        emit({ type: 'activity', text: note })
+      }
+      let canAct = worksOnFiles(provider.kind)
       const mode = canAct ? conversation.mode : 'chat'
       const cwd = mode === 'chat' ? SANDBOX : folder || homedir()
       // Criar um projeto precisa de alguém que o autorize e de um modelo que mexa em ficheiros.
@@ -176,7 +193,7 @@ export async function send(
        * do Claude que leem bem o contexto em imagem; os outros recebem texto exato.
        */
       const proxyFor = async (c: Choice, working: boolean) => {
-        if (!settings.pxpipe.enabled || c.provider.kind === 'openai') return undefined
+        if (!settings.pxpipe.enabled || !worksOnFiles(c.provider.kind)) return undefined
         if (working && !(c.provider.kind === 'claude-cli' && /opus|fable/i.test(c.model.model))) return undefined
         const found = (await ensurePxpipe(settings.pxpipe)) ?? undefined
         if (!found) {
@@ -231,7 +248,7 @@ export async function send(
           // No Auto, um modelo que falha antes de fazer seja o que for cede o lugar a outro.
           if (!auto || part || acted || signal.aborted || failed.size >= 2) throw e
           failed.add(model.id)
-          const rest = candidatesFor(settings, request.mode !== 'chat').filter(
+          const rest = withRoom(candidatesFor(settings, request.mode !== 'chat')).filter(
             (c) => !failed.has(c.model.id) && c.provider.kind !== 'openai' && !/haiku/i.test(c.model.model),
           )
           const next = rest.find((c) => c.provider.id !== provider.id && costOf(c.model.model) !== 'muito caro') ?? rest[0]
@@ -262,11 +279,11 @@ export async function send(
           conversations.save(conversation)
           emit({ type: 'project', project })
           // Quem faz o projeto tem de saber mexer em ficheiros, e não pode ser o mais pequeno.
-          const builders = candidatesFor(settings, true).filter((c) => !/haiku/i.test(c.model.model))
+          const builders = withRoom(candidatesFor(settings, true).filter((c) => !/haiku/i.test(c.model.model)))
           if (!builders.length) throw new Error('Nenhum dos modelos ativos consegue criar ficheiros. Ativa o Claude ou o ChatGPT.')
           let builder: Choice = choice!
           if (auto) builder = await route(builders, turns, RUNNERS, SANDBOX, signal)
-          else if (provider.kind === 'openai') builder = builders.find((c) => /sonnet|terra/i.test(c.model.model)) ?? builders[0]
+          else if (!worksOnFiles(provider.kind)) builder = builders.find((c) => /sonnet|terra/i.test(c.model.model)) ?? builders[0]
           ;({ model, provider } = builder)
           canAct = true
           if (auto || builder !== choice) {

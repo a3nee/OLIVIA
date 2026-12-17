@@ -9,6 +9,13 @@ declare global {
       voiceState: (state: string) => void
       theme: (light: boolean) => void
       onListen: (listener: () => void) => () => void
+      onOpenConversation?: (listener: (id: string) => void) => () => void
+      quick: {
+        hide: () => void
+        open: (conversationId: string) => void
+        replace: (text: string) => Promise<boolean>
+        onShow: (listener: (payload: { text?: string; error?: string }) => void) => () => void
+      }
       update: {
         status: () => Promise<UpdateStatus>
         check: () => Promise<void>

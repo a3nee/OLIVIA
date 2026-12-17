@@ -17,6 +17,10 @@ import { createProjectFolder, exportConversation, listNotes, projectFolder, save
 import { openFolder } from './pc.ts'
 import { pxpipeStatus } from './pxpipe.ts'
 import { usage } from './usage.ts'
+import { opinion, transform } from './aside.ts'
+import { previewUrl } from './preview.ts'
+import { runningTasks, startTask } from './tasks.ts'
+import { today } from './today.ts'
 import { azureSpeech, synthesize } from './tts.ts'
 import { findCli } from './providers/process.ts'
 import { listRemoteModels } from './providers/openai.ts'
@@ -72,6 +76,20 @@ function json(res: ServerResponse, value: unknown, status = 200) {
 }
 
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback)
+
+/** Corre algo que vai escrevendo a resposta e manda-a em direto. Um erro vai como último evento. */
+async function live(res: ServerResponse, run: (emit: (event: unknown) => void, signal: AbortSignal) => Promise<void>) {
+  const abort = new AbortController()
+  res.on('close', () => abort.abort())
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+  const emit = (event: unknown) => void (res.destroyed || res.write(`data: ${JSON.stringify(event)}\n\n`))
+  try {
+    await run(emit, abort.signal)
+  } catch (e) {
+    emit({ type: 'error', message: (e as Error).message })
+  }
+  res.end()
+}
 
 function conversationFrom(input: any, current: Conversation): Conversation {
   const projectId = input.projectId === undefined ? current.projectId : input.projectId
@@ -143,6 +161,23 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
 
   if (resource === 'usage' && method === 'GET') return json(res, await usage(id === 'fresh'))
 
+  if (resource === 'today' && method === 'GET') {
+    return json(res, await today((new URL(req.url!, 'http://localhost').searchParams.get('local') ?? '').slice(0, 100)))
+  }
+
+  if (resource === 'tasks') {
+    if (method === 'GET') return json(res, runningTasks())
+    if (method === 'POST') {
+      const input = await body(req)
+      return json(res, startTask(str(input.content), { modelId: str(input.modelId), effort: input.effort }), 201)
+    }
+  }
+
+  if (resource === 'transform' && method === 'POST') {
+    const input = await body(req)
+    return live(res, (emit, signal) => transform(str(input.text), str(input.instruction), emit, signal))
+  }
+
   if (resource === 'artifacts' && method === 'GET') {
     const all = conversations.list().flatMap((c) => artifactsFrom(c, messages.list(c.id)))
     return json(res, all.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200))
@@ -212,7 +247,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       return json(res, [])
     }
     if (action === 'status' && method === 'GET') {
-      const cli = provider.kind === 'claude-cli' ? 'claude' : 'codex'
+      const cli = { 'claude-cli': 'claude', 'codex-cli': 'codex', 'antigravity-cli': 'agy', openai: '' }[provider.kind]
       return json(res, { installed: provider.kind === 'openai' || Boolean(findCli(cli)) })
     }
   }
@@ -235,6 +270,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       openFolder(current.workdir)
       return json(res, {})
     }
+    if (action === 'preview' && method === 'GET') return json(res, { url: await previewUrl(current.workdir) })
     if (method === 'PATCH') {
       const project = projectFrom(await body(req), current)
       projects.save(project)
@@ -273,6 +309,10 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     }
     if (action === 'export' && method === 'POST') {
       return json(res, { path: await exportConversation(getSettings(), current, messages.list(current.id)) })
+    }
+    if (action === 'opinion' && method === 'POST') {
+      const input = await body(req)
+      return live(res, (emit, signal) => opinion(current, str(input.messageId), str(input.modelId), emit, signal))
     }
     if (action === 'send' && method === 'POST') {
       const input = await body(req)

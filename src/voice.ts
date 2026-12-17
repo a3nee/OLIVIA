@@ -4,10 +4,12 @@ import { createSegmenter } from './segmenter.ts'
 import { createSpeaker, stopSpeaking, type Speaker } from './speech.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
 import type { VadReply } from './vad.worker.ts'
-import { isDismissal, matchWake, seemsUnfinished } from './wake.ts'
+import { isDismissal, isInterruption, matchWake, seemsUnfinished } from './wake.ts'
 
 /** Quando só se diz «Olivia», tempo para começar a dizer o pedido. */
 const AFTER_NAME = 8000
+/** Na conversa contínua, quanto tempo fica à espera da frase seguinte depois de responder. */
+const KEEP_TALKING = 20_000
 
 export type VoiceState = 'off' | 'starting' | 'listening' | 'awake' | 'thinking' | 'speaking'
 
@@ -41,8 +43,10 @@ export function useVoiceMode(
   const [state, setState] = useState<VoiceState>('off')
   const [heard, setHeard] = useState('')
   const [percent, setPercent] = useState<number | null>(null)
-  const latest = useRef({ ask, onError })
-  latest.current = { ask, onError }
+  const [continuous, setContinuous] = useState(() => localStorage.getItem('voice-continuous') !== 'off')
+  useEffect(() => localStorage.setItem('voice-continuous', continuous ? 'on' : 'off'), [continuous])
+  const latest = useRef({ ask, onError, continuous })
+  latest.current = { ask, onError, continuous }
 
   useEffect(() => onModelProgress(setPercent), [])
 
@@ -69,6 +73,7 @@ export function useVoiceMode(
     let saying: (() => string) | undefined
     let next = ''
     let awakeUntil = 0
+    let talkUntil = 0
     let answeredAt = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     let queue = Promise.resolve()
@@ -78,8 +83,20 @@ export function useVoiceMode(
     const reset = () => {
       clearTimeout(timer)
       awakeUntil = 0
+      talkUntil = 0
       if (alive) setState('listening')
     }
+    /** Acabou de responder: na conversa contínua fica a ouvir, sem ser preciso o nome. */
+    const keepTalking = () => {
+      reset()
+      if (!latest.current.continuous) return
+      talkUntil = Date.now() + KEEP_TALKING
+      timer = setTimeout(() => alive && setState('listening'), KEEP_TALKING)
+      if (alive) setState('awake')
+    }
+    /** Esta frase é a seguinte de uma conversa em curso? */
+    const talking = (startedAt: number) =>
+      latest.current.continuous && (busy ? Boolean(saying) : startedAt < talkUntil && startedAt >= answeredAt)
     /** Chamada só pelo nome: aceita uma frase, e só uma. */
     const wake = () => {
       clearTimeout(timer)
@@ -130,7 +147,8 @@ export function useVoiceMode(
       busy = false
       saying = undefined
       setHeard('')
-      reset()
+      if (reply) keepTalking()
+      else reset()
       // O que foi pedido ao interromper segue agora.
       const pending = next
       next = ''
@@ -145,9 +163,12 @@ export function useVoiceMode(
       if (!alive || !text) return
       if (INVENTED.test(text.normalize('NFD').replace(/\p{M}/gu, ''))) return
       const called = matchWake(text)
+      const chatting = called === null && talking(startedAt)
+      // A meio da resposta, sem o nome, só conta o que não parece ser a própria voz dela.
+      if (chatting && busy && !isInterruption(text, saying!())) return
       // O que foi dito antes da última resposta só conta se a chamou pelo nome.
-      if (called === null && (busy || startedAt < answeredAt)) return
-      const command = called ?? (startedAt < awakeUntil ? text : null)
+      if (called === null && !chatting && (busy || startedAt < answeredAt)) return
+      const command = called ?? (chatting || startedAt < awakeUntil ? text : null)
       if (command === null || isEcho(text)) return
       // Enquanto pensa não aceita pedidos; depois de começar a falar, o nome cala-a.
       if (busy && !saying) return
@@ -185,8 +206,8 @@ export function useVoiceMode(
             // Vai mostrando o que apanhou, só quando é para ela.
             const called = matchWake(said)
             // Chamada a meio da fala: cala-se logo, sem esperar pelo fim da frase.
-            if (alive && saying && called !== null && !isEcho(said)) stopSpeaking()
-            if (alive && !busy && (called !== null || Date.now() < awakeUntil)) setHeard(said)
+            if (alive && saying && !isEcho(said) && (called !== null || (latest.current.continuous && isInterruption(said, saying(), 3)))) stopSpeaking()
+            if (alive && !busy && (called !== null || Date.now() < Math.max(awakeUntil, talkUntil))) setHeard(said)
           },
           () => verdict(false),
         )
@@ -253,5 +274,5 @@ export function useVoiceMode(
 
   useEffect(() => window.olivia?.voiceState(state), [state])
 
-  return { enabled, state, heard, percent, toggle: () => setEnabled((on) => !on), interrupt: stopSpeaking }
+  return { enabled, state, heard, percent, toggle: () => setEnabled((on) => !on), interrupt: stopSpeaking, continuous, toggleContinuous: () => setContinuous((on) => !on) }
 }

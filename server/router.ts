@@ -1,4 +1,4 @@
-import { EFFORTS, type Effort, type Model, type Provider, type Settings } from '../shared/types.ts'
+import { EFFORTS, worksOnFiles, type Effort, type Model, type Provider, type Settings } from '../shared/types.ts'
 import type { Run, Turn } from './providers/types.ts'
 import { MEDIA_MODEL } from '../shared/models.ts'
 
@@ -35,8 +35,8 @@ export function parseChoice(text: string, candidates: Choice[]): Choice | null {
 /** Quanto custa usar o modelo, pelo nome. */
 export function costOf(model: string): 'barato' | 'médio' | 'caro' | 'muito caro' {
   if (/fable|astra/i.test(model)) return 'muito caro'
-  if (/opus|\bsol\b|-sol|ultra/i.test(model)) return /:free$/.test(model) ? 'barato' : 'caro'
-  if (/haiku|luna|mini|flash|nano|:free$/i.test(model)) return 'barato'
+  if (/opus|neon|\bsol\b|-sol|ultra/i.test(model)) return /:free$/.test(model) ? 'barato' : 'caro'
+  if (/haiku|luna|mini|flash|nano|hydrogen|:free$/i.test(model)) return 'barato'
   return 'médio'
 }
 
@@ -50,7 +50,7 @@ const NOT_CHAT = /embed|rerank|retriev|detector|guard|safety|reward|ocr|parse|tr
 export function candidatesFor(settings: Settings, needsFiles: boolean): Choice[] {
   return settings.models.flatMap((model) => {
     const provider = settings.providers.find((p) => p.id === model.providerId)
-    if (!model.enabled || !provider?.enabled || (needsFiles && provider.kind === 'openai')) return []
+    if (!model.enabled || !provider?.enabled || (needsFiles && !worksOnFiles(provider.kind))) return []
     return [{ model, provider, effort: clamp(model, 'medium') }]
   })
 }
@@ -77,7 +77,7 @@ export async function route(
   const fallback = candidates.find((c) => /sonnet|terra/i.test(c.model.model)) ?? candidates[0]
   const router =
     candidates.find((c) => /haiku/i.test(c.model.model)) ??
-    candidates.find((c) => /luna|mini|flash|nano/i.test(c.model.model))
+    candidates.find((c) => /luna|mini|flash|nano|hydrogen/i.test(c.model.model))
   if (candidates.length === 1 || !router) return fallback
   if (isSmallTalk(turns.at(-1)?.content ?? '')) return { ...router, effort: clamp(router.model, 'low') }
 

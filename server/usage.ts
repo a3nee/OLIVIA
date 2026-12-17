@@ -1,7 +1,7 @@
 /**
  * Quanto já se gastou dos limites das subscrições. São os próprios CLIs que o
- * dizem (`/usage` no Claude Code, `account/rateLimits/read` no Codex): a OLIVIA
- * não toca nos logins e perguntar não gasta tokens.
+ * dizem (`/usage` no Claude Code, `account/rateLimits/read` no Codex, `usage` no
+ * Antigravity): a OLIVIA não toca nos logins e perguntar não gasta tokens.
  */
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
@@ -57,6 +57,32 @@ export function parseCodex(result: any): UsageWindow[] {
       },
     ]
   })
+}
+
+/** Só o grupo do Gemini: o Antigravity tem outro para o Claude e o GPT, que a OLIVIA não usa. */
+export function parseAntigravity(report: any): UsageWindow[] {
+  const groups: any[] = report?.command?.data?.groups ?? []
+  const buckets: any[] = groups.find((g) => /gemini/i.test(g?.name))?.buckets ?? []
+  return buckets.flatMap((b) => {
+    if (typeof b?.remaining_fraction !== 'number') return []
+    const weekly = b.window === 'weekly'
+    return [
+      {
+        label: weekly ? 'Semanal' : b.window === '5h' ? 'Sessão (5 horas)' : 'Limite',
+        weekly,
+        percent: Math.round((1 - b.remaining_fraction) * 100),
+        resetsAt: Date.parse(b.reset_time) || null,
+      },
+    ]
+  })
+}
+
+async function antigravity(signal: AbortSignal): Promise<UsageWindow[]> {
+  for await (const event of jsonLines('agy', ['usage', '--output-format', 'json'], '', join(DATA_DIR, 'sandbox'), signal)) {
+    const windows = parseAntigravity(event)
+    if (windows.length) return windows
+  }
+  throw new Error('O Gemini não indicou limites. Confirma que tens sessão iniciada no Antigravity («agy login»).')
 }
 
 async function claude(signal: AbortSignal): Promise<UsageWindow[]> {
@@ -119,7 +145,11 @@ function codex(signal: AbortSignal): Promise<UsageWindow[]> {
   })
 }
 
-const READERS = { 'claude-cli': claude, 'codex-cli': codex }
+const READERS = {
+  'claude-cli': { name: 'Claude', read: claude },
+  'codex-cli': { name: 'ChatGPT', read: codex },
+  'antigravity-cli': { name: 'Gemini', read: antigravity },
+}
 
 let cached: { at: number; value: Promise<ProviderUsage[]> } | undefined
 
@@ -129,8 +159,9 @@ export function usage(fresh = false): Promise<ProviderUsage[]> {
   const value = Promise.all(
     getSettings().providers.flatMap((p) => {
       if (!p.enabled || p.kind === 'openai') return []
-      const base = { id: p.id, name: p.kind === 'claude-cli' ? 'Claude' : 'ChatGPT' }
-      return READERS[p.kind](AbortSignal.timeout(30_000)).then(
+      const { name, read } = READERS[p.kind]
+      const base = { id: p.id, name }
+      return read(AbortSignal.timeout(30_000)).then(
         (windows): ProviderUsage => ({ ...base, windows, error: '' }),
         (e: Error): ProviderUsage => ({ ...base, windows: [], error: e.message }),
       )
@@ -138,4 +169,41 @@ export function usage(fresh = false): Promise<ProviderUsage[]> {
   )
   cached = { at: Date.now(), value }
   return value
+}
+
+export interface Limit {
+  name: string
+  percent: number
+}
+
+/** As subscrições que chegaram ao limite da sessão ou da semana. */
+export function limitsIn(list: ProviderUsage[], limit = 95, now = Date.now()): Map<string, Limit> {
+  const found = new Map<string, Limit>()
+  for (const p of list)
+    for (const w of p.windows) {
+      // Um limite de um só modelo (p. ex. "Semanal · Opus") não fecha a subscrição toda.
+      if (!(w.weekly || w.label.startsWith('Sessão')) || w.percent < limit || (w.resetsAt !== null && w.resetsAt <= now)) continue
+      if ((found.get(p.id)?.percent ?? 0) < w.percent) found.set(p.id, { name: p.name, percent: w.percent })
+    }
+  return found
+}
+
+let known: ProviderUsage[] = []
+let knownAt = 0
+
+export function rememberUsage(value: ProviderUsage[]) {
+  known = value
+  knownAt = Date.now()
+}
+
+/** O que se sabe agora, sem fazer esperar; se já é antigo, vai atualizando por trás. */
+export function nearLimit(): Map<string, Limit> {
+  if (Date.now() - knownAt > 5 * 60_000) {
+    knownAt = Date.now()
+    void usage().then(
+      (value) => void (known = value),
+      () => {},
+    )
+  }
+  return limitsIn(known)
 }

@@ -12,7 +12,7 @@ const FILTERS = [
 const EXTENSIONS: Record<string, string> = { javascript: 'js', typescript: 'ts', python: 'py', markdown: 'md', bash: 'sh', powershell: 'ps1' }
 
 /** Sem rede: uma página criada por um modelo não manda nada para fora. */
-const sealed = (html: string) =>
+export const sealed = (html: string) =>
   `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:">${html}`
 
 function download(a: Artifact) {

@@ -1,6 +1,9 @@
 /** Ícones de linha, a uma só cor. */
 const PATHS = {
   plus: 'M12 5v14M5 12h14',
+  clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.5 2',
+  sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',
+  columns: 'M4 5h16v14H4zM12 5v14',
   plug: 'M9 3v5M15 3v5M7 8h10v3a5 5 0 01-10 0zM12 16v5',
   shapes: 'M12 3l4.5 7.5h-9zM4 14h6v6H4zM17 14a3 3 0 100 6 3 3 0 000-6z',
   mic: 'M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3zM6 11a6 6 0 0012 0M12 17v4',

@@ -59,6 +59,8 @@ const SHORTCUTS = [
   ['Esc', 'Parar a resposta'],
   ['Ctrl+Alt+O', 'Mostrar ou esconder a OLIVIA'],
   ['Ctrl+Alt+J', 'Falar sem dizer «Olivia»'],
+  ['Ctrl+Alt+K', 'Perguntar de qualquer lado, numa janela pequena'],
+  ['Ctrl+Alt+L', 'Traduzir, corrigir ou resumir o texto selecionado noutro programa'],
 ]
 
 interface Props {
@@ -288,6 +290,13 @@ function ProviderCard({ provider, models, onPatch, onModels, onKey, onRemove, on
                 </button>
               </div>
             </>
+          )}
+
+          {provider.kind === 'antigravity-cli' && (
+            <small className="hint">
+              Usa a tua subscrição Google AI Pro, sem chave de API. Precisa do Antigravity CLI instalado e de iniciares sessão
+              uma vez: no PowerShell, escreve «agy login». Por agora serve para conversar, sem acesso a ficheiros.
+            </small>
           )}
 
           {!models.length && (

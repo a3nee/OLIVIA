@@ -8,6 +8,8 @@ import { Composer } from './Composer.tsx'
 import { Dropdown } from './Dropdown.tsx'
 import { Icon } from './Icon.tsx'
 import { Markdown } from './Markdown.tsx'
+import { Opinion } from './Opinion.tsx'
+import { Preview, usePreview } from './Preview.tsx'
 import { Answer } from './Questions.tsx'
 
 /** Pedido feito por voz: o Chat envia-o e devolve a resposta (null se falhar). */
@@ -29,6 +31,7 @@ interface Props {
   onConversation: (c: Conversation) => void
   onProject: (p: Project) => void
   onSettings: () => void
+  onBackground: (content: string, modelId: string) => Promise<boolean>
   onError: (message: string) => void
 }
 
@@ -68,6 +71,8 @@ export function Chat(props: Props) {
   const [notice, setNotice] = useState('')
   const [speaking, setSpeaking] = useState('')
   const [copied, setCopied] = useState('')
+  const [comparing, setComparing] = useState<Message | null>(null)
+  const [showPreview, setShowPreview] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const current = useRef(conversationId)
@@ -85,6 +90,8 @@ export function Chat(props: Props) {
 
   notify = () => setTick((t) => t + 1)
 
+  const preview = usePreview(project, messages, Boolean(live))
+
   const load = (id: string) =>
     api<Message[]>(`conversations/${id}`).then(
       (list) => current.current === id && setMessages(list),
@@ -96,6 +103,8 @@ export function Chat(props: Props) {
     setEditing(null)
     setNotice('')
     setSpeaking('')
+    setComparing(null)
+    setShowPreview(false)
     stopSpeaking()
     follow.current = true
     if (conversationId) void load(conversationId)
@@ -234,6 +243,7 @@ export function Chat(props: Props) {
   const empty = !messages.length && !live
 
   return (
+    <div className="chat-split">
     <div className={empty ? 'chat is-empty' : 'chat'}>
       <header className="bar">
         <strong>{conversation?.title ?? 'Nova conversa'}</strong>
@@ -243,6 +253,11 @@ export function Chat(props: Props) {
         {project?.workdir && (
           <button className="ghost folder" onClick={() => api(`projects/${project.id}/open`, 'POST').catch((e) => props.onError(e.message))} title={project.workdir}>
             <Icon name="folder" /> Abrir pasta
+          </button>
+        )}
+        {preview && !showPreview && (
+          <button className="ghost" onClick={() => setShowPreview(true)} title="Ver o site ao lado da conversa">
+            <Icon name="columns" /> Ver ao lado
           </button>
         )}
         {conversation && messages.length > 0 && state.settings.vaultPath && (
@@ -368,6 +383,11 @@ export function Chat(props: Props) {
                       />
                     </>
                   )}
+                  {!live && m.content && enabled.length > 1 && (
+                    <button className="link" title="Segunda opinião" aria-label="Segunda opinião" onClick={() => setComparing(m)}>
+                      <Icon name="columns" />
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -428,8 +448,16 @@ export function Chat(props: Props) {
         onChange={change}
         onSend={send}
         onStop={() => live?.abort.abort()}
+        onBackground={(content) => props.onBackground(content, modelId)}
         onError={props.onError}
       />
+      {comparing && conversationId && (
+        <Opinion conversationId={conversationId} message={comparing} models={enabled} settings={state.settings} onClose={() => setComparing(null)} />
+      )}
+    </div>
+    {preview && showPreview && (
+      <Preview source={preview} version={`${messages.length}-${live?.activity.length ?? 0}`} onClose={() => setShowPreview(false)} />
+    )}
     </div>
   )
 }

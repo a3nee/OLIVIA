@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AUTO, EFFORT_LABELS, type AppState, type Attachment, type Effort, type Mode, type Model } from '../../shared/types.ts'
+import { AUTO, EFFORT_LABELS, worksOnFiles, type AppState, type Attachment, type Effort, type Mode, type Model } from '../../shared/types.ts'
 import type { Draft } from '../App.tsx'
 import { useDictation } from '../dictation.ts'
 import { Dropdown, type Option } from './Dropdown.tsx'
@@ -35,6 +35,7 @@ interface Props {
   onChange: (patch: Partial<Draft>) => void
   onSend: (content: string, attachments: Attachment[]) => void
   onStop: () => void
+  onBackground: (content: string) => Promise<boolean>
   onError: (message: string) => void
 }
 
@@ -45,7 +46,7 @@ const ACCESS: Option[] = [
   { value: 'full', label: 'Acesso total', hint: 'Faz tudo no PC sem perguntar' },
 ]
 
-export function Composer({ state, settings, models, modelId, busy, onChange, onSend, onStop, onError }: Props) {
+export function Composer({ state, settings, models, modelId, busy, onChange, onSend, onStop, onBackground, onError }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const area = useRef<HTMLTextAreaElement>(null)
@@ -65,7 +66,7 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
   const model = models.find((m) => m.id === modelId)
   const provider = state.settings.providers.find((p) => p.id === model?.providerId)
   const project = state.projects.find((p) => p.id === settings.projectId)
-  const canUseFiles = auto || provider?.kind !== 'openai'
+  const canUseFiles = auto || !provider || worksOnFiles(provider.kind)
   const memoryAllowed = auto || Boolean(provider?.allowMemory)
   const memoryOn = settings.useMemory && memoryAllowed
   const effort = model?.efforts.includes(settings.effort) ? settings.effort : model?.efforts.at(-1)
@@ -119,6 +120,10 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
     onSend(text, files)
     setText('')
     setFiles([])
+  }
+
+  const background = async () => {
+    if (await onBackground(text)) setText('')
   }
 
   const attach = async (list: Iterable<File>) => {
@@ -304,6 +309,12 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
             options={model.efforts.map((e) => ({ value: e, label: EFFORT_LABELS[e] }))}
             onChange={(e) => onChange({ effort: e as Effort })}
           />
+        )}
+
+        {text.trim() && !files.length && !text.startsWith('/') && (
+          <button className="ghost" onClick={background} title="Fazer em segundo plano e avisar quando acabar" aria-label="Fazer em segundo plano">
+            <Icon name="clock" />
+          </button>
         )}
 
         <button

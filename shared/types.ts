@@ -17,7 +17,10 @@ export const MODES: readonly Mode[] = ['chat', 'ask', 'auto', 'full']
 /** modelId especial: a app escolhe o modelo e o esforço para cada mensagem. */
 export const AUTO = 'auto'
 
-export type ProviderKind = 'claude-cli' | 'codex-cli' | 'openai'
+export type ProviderKind = 'claude-cli' | 'codex-cli' | 'antigravity-cli' | 'openai'
+
+/** Se os modelos deste fornecedor podem ler e alterar ficheiros no computador. */
+export const worksOnFiles = (kind: ProviderKind) => kind === 'claude-cli' || kind === 'codex-cli'
 
 export interface Provider {
   id: string
@@ -156,6 +159,22 @@ export interface Watch {
 export interface Notice {
   title: string
   text: string
+  /** A conversa que o aviso abre, quando há uma. */
+  conversationId?: string
+}
+
+interface TodayPart<T> {
+  data: T | null
+  error: string
+}
+
+export interface Today {
+  googleConnected: boolean
+  events: TodayPart<string>
+  mail: TodayPart<string>
+  weather: TodayPart<string>
+  reminders: Reminder[]
+  routines: Routine[]
 }
 
 export interface UsageWindow {
@@ -240,6 +259,7 @@ export type StreamEvent =
   | { type: 'activity'; text: string }
   | { type: 'permission'; id: string; tool: string; detail: string }
   | { type: 'done'; message: Message; conversation: Conversation }
+  | { type: 'error'; message: string }
 
 export interface AppState {
   settings: Settings

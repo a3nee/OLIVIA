@@ -75,6 +75,14 @@ const defaultCommands = () => [
 
 const assistantDefaults = () => ({ pcControl: true, documentsFolder: '', googleClientId: '', phone: false, startup: true, importantSenders: '', disabledPlugins: [] as string[], skills: [] as Skill[] })
 
+const antigravityProvider = (): Provider => ({ id: 'antigravity', name: 'Gemini (subscrição)', kind: 'antigravity-cli', enabled: false, allowMemory: true })
+
+const antigravityModels = () => [
+  model('antigravity', 'gemini-4-hydrogen', 'Gemini 4 Hydrogen', ['low', 'medium', 'high', 'xhigh']),
+  model('antigravity', 'gemini-4-carbon', 'Gemini 4 Carbon', ['low', 'medium', 'high']),
+  model('antigravity', 'gemini-4-neon', 'Gemini 4 Neon', ['low', 'medium', 'high', 'xhigh']),
+]
+
 function defaults(): Settings {
   const vault = join(homedir(), 'Documents', 'MainBrain')
   const openai = (id: string, name: string, baseUrl: string, allowMemory = true): Provider => ({
@@ -92,6 +100,7 @@ function defaults(): Settings {
     providers: [
       { id: 'claude', name: 'Claude (subscrição)', kind: 'claude-cli', enabled: true, allowMemory: true },
       { id: 'codex', name: 'ChatGPT (subscrição)', kind: 'codex-cli', enabled: true, allowMemory: true },
+      antigravityProvider(),
       openai('gemini', 'Gemini (chave AI Studio)', 'https://generativelanguage.googleapis.com/v1beta/openai'),
       openai('openrouter', 'OpenRouter (modelos grátis)', 'https://openrouter.ai/api/v1', false),
       openai('nvidia', 'NVIDIA Build', 'https://integrate.api.nvidia.com/v1', false),
@@ -103,6 +112,7 @@ function defaults(): Settings {
       model('claude', 'haiku', 'Claude Haiku', []),
       model('claude', 'fable', 'Claude Fable'),
       ...codexModels(),
+      ...antigravityModels(),
       model('openrouter', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'Nemotron 3 Ultra (grátis)', ['low', 'medium', 'high']),
     ],
     vaultPath: existsSync(vault) ? vault : '',
@@ -115,6 +125,12 @@ function defaults(): Settings {
 export function getSettings(): Settings {
   const settings = readJson<Settings>(CONFIG, defaults())
   settings.pxpipe ??= pxpipeDefaults()
+  // Quem já usava a app antes de existir o Gemini por subscrição passa a vê-lo, desligado.
+  if (!settings.providers.some((p) => p.kind === 'antigravity-cli')) {
+    const at = settings.providers.findIndex((p) => p.kind === 'codex-cli') + 1
+    settings.providers.splice(at, 0, antigravityProvider())
+    settings.models.push(...antigravityModels().filter((m) => !settings.models.some((x) => x.id === m.id)))
+  }
   settings.commands ??= defaultCommands()
   settings.assistant = { ...assistantDefaults(), ...settings.assistant }
   const keys = readJson<Record<string, string>>(KEYS, {})

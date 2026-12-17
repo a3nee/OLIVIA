@@ -285,3 +285,128 @@ test('lê os limites de utilização do Claude e do Codex', async () => {
   )
   assert.deepEqual(parseCodex({}), [])
 })
+
+test('o Gemini por subscrição conversa sem ferramentas nem acesso a ficheiros', async () => {
+  const { antigravityArgs, antigravityFailure, antigravitySettings } = await import('../server/providers/antigravity.ts')
+  const { worksOnFiles } = await import('../shared/types.ts')
+  const { getSettings } = await import('../server/config.ts')
+  const { candidatesFor, costOf } = await import('../server/router.ts')
+  for (const rule of ['command(*)', 'read_file(*)', 'write_file(*)', 'mcp(*)', 'read_url(*)']) assert.ok(antigravitySettings(false).permissions.deny.includes(rule), rule)
+  assert.ok(!antigravitySettings(true).permissions.deny.includes('read_url(*)'))
+  const args = antigravityArgs({ model: 'gemini-4-neon', effort: 'high' }, 'x.json')
+  assert.equal(args[args.indexOf('--model') + 1], 'gemini-4-neon-high')
+  assert.ok(!args.includes('-p') && !args.some((a) => /dangerously/.test(a)))
+  assert.match(antigravityFailure('authentication required').message, /agy login/)
+  assert.equal(worksOnFiles('antigravity-cli'), false)
+  assert.equal(costOf('gemini-4-hydrogen'), 'barato')
+  assert.equal(costOf('gemini-4-neon'), 'caro')
+  const settings = getSettings()
+  const provider = settings.providers.find((p) => p.kind === 'antigravity-cli')!
+  provider.enabled = true
+  assert.ok(candidatesFor(settings, false).some((c) => c.provider.kind === 'antigravity-cli'))
+  assert.ok(!candidatesFor(settings, true).some((c) => c.provider.kind === 'antigravity-cli'))
+})
+
+test('a utilização do Gemini vem do grupo do Gemini', async () => {
+  const { parseAntigravity } = await import('../server/usage.ts')
+  const bucket = (window: string, left: number) => ({ window, remaining_fraction: left, reset_time: '2026-12-24T14:34:38Z' })
+  const groups = [
+    { name: 'Claude and GPT models', buckets: [bucket('weekly', 0)] },
+    { name: 'Gemini Models', buckets: [bucket('weekly', 0.24), bucket('5h', 1)] },
+  ]
+  assert.deepEqual(
+    parseAntigravity({ command: { data: { groups } } }).map((w) => [w.label, w.weekly, w.percent]),
+    [['Semanal', true, 76], ['Sessão (5 horas)', false, 0]],
+  )
+  assert.deepEqual(parseAntigravity({}), [])
+})
+
+test('só dá por cheia uma subscrição no limite da sessão ou da semana', async () => {
+  const { limitsIn } = await import('../server/usage.ts')
+  const w = (label: string, weekly: boolean, percent: number, resetsAt: number | null = null) => ({ label, weekly, percent, resetsAt })
+  const found = limitsIn(
+    [
+      { id: 'claude', name: 'Claude', error: '', windows: [w('Sessão (5 horas)', false, 97), w('Semanal', true, 40)] },
+      { id: 'codex', name: 'ChatGPT', error: '', windows: [w('Semanal · Opus', false, 100), w('Semanal', true, 94)] },
+      { id: 'antigravity', name: 'Gemini', error: '', windows: [w('Semanal', true, 99, 1000)] },
+    ],
+    95,
+    5000,
+  )
+  assert.deepEqual([...found], [['claude', { name: 'Claude', percent: 97 }]])
+})
+
+test('a pré-visualização só serve ficheiros de dentro da pasta do projeto', async () => {
+  const { entryOf, fileIn, previewUrl } = await import('../server/preview.ts')
+  const root = mkdtempSync(join(tmpdir(), 'olivia-site-'))
+  writeFileSync(join(root, 'index.html'), '<h1>Olá</h1>')
+  writeFileSync(join(root, '.env'), 'X=1')
+  assert.equal(entryOf(root), 'index.html')
+  assert.ok(fileIn(root, 'index.html'))
+  assert.equal(fileIn(root, '.env'), null)
+  assert.equal(fileIn(root, '../index.html'), null)
+  assert.equal(fileIn(join(root, 'nada'), 'index.html'), null)
+  const url = (await previewUrl(root))!
+  assert.equal(await (await fetch(url)).text(), '<h1>Olá</h1>')
+  assert.equal((await fetch(new URL('/outro/index.html', url))).status, 404)
+  assert.equal((await fetch(new URL('.env', url))).status, 404)
+})
+
+test('uma tarefa em segundo plano só se cria a partir da app', async () => {
+  assert.match(actionsNote('app'), /tarefa\.criar/)
+  assert.doesNotMatch(actionsNote('routine'), /tarefa\.criar/)
+  assert.equal((await runAction({ acao: 'tarefa.criar', pedido: 'x' }, 'routine', false, yes)).ok, false)
+})
+
+test('na conversa contínua, o eco dela não a interrompe e a pessoa sim', async () => {
+  const { isInterruption } = await import('../src/wake.ts')
+  const saying = 'Amanhã no Porto vão estar quinze graus, com chuva fraca durante a tarde.'
+  assert.equal(isInterruption('vão estar quinze graus', saying), false)
+  assert.equal(isInterruption('estar quinze grau com chuva', saying), false)
+  assert.equal(isInterruption('espera', saying), false)
+  assert.equal(isInterruption('espera, e em Lisboa?', saying), true)
+})
+
+test('no Auto, uma subscrição a 97% passa a vez à outra', async () => {
+  const { createServer } = await import('node:http')
+  const asked: string[] = []
+  const api = createServer((req, res) => {
+    let raw = ''
+    req.on('data', (d) => (raw += d)).on('end', () => {
+      asked.push(JSON.parse(raw).model)
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.end('data: {"choices":[{"delta":{"content":"feito"}}]}\n\ndata: [DONE]\n\n')
+    })
+  })
+  await new Promise<void>((done) => api.listen(0, '127.0.0.1', done))
+  const baseUrl = `http://127.0.0.1:${(api.address() as { port: number }).port}/v1`
+  const { getSettings, saveSettings, setKey } = await import('../server/config.ts')
+  const { conversations } = await import('../server/db.ts')
+  const { send } = await import('../server/chat.ts')
+  const { rememberUsage } = await import('../server/usage.ts')
+  const before = getSettings()
+  const provider = (id: string) => ({ id, name: id, kind: 'openai' as const, baseUrl, enabled: true, allowMemory: false })
+  const model = (id: string) => ({ id: `${id}:${id}-chat`, providerId: id, model: `${id}-chat`, label: id, efforts: [], enabled: true })
+  saveSettings({ ...before, pxpipe: { ...before.pxpipe, enabled: false }, providers: [provider('cheia'), provider('livre')], models: [model('cheia'), model('livre')] })
+  setKey('cheia', 'teste')
+  setKey('livre', 'teste')
+  const ask = async () => {
+    const conversation = { id: crypto.randomUUID(), title: 't', projectId: null, modelId: 'auto', effort: 'medium' as const, mode: 'chat' as const, useMemory: false, web: false, pinned: false, createdAt: 0, updatedAt: 0 }
+    conversations.save(conversation)
+    await send(conversation, { content: 'olha', attachments: [] }, () => {}, AbortSignal.timeout(10_000))
+    conversations.remove(conversation.id)
+  }
+  try {
+    rememberUsage([])
+    await ask()
+    rememberUsage([{ id: 'cheia', name: 'Cheia', error: '', windows: [{ label: 'Semanal', weekly: true, percent: 97, resetsAt: null }] }])
+    await ask()
+    assert.deepEqual(asked, ['cheia-chat', 'livre-chat'])
+  } finally {
+    rememberUsage([])
+    setKey('cheia', '')
+    setKey('livre', '')
+    saveSettings(before)
+    api.close()
+  }
+})

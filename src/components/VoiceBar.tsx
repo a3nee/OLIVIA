@@ -7,7 +7,7 @@ const LABELS: Record<VoiceState, string> = {
   listening: 'Diz «Olivia, …»',
   awake: 'Sim? Estou a ouvir.',
   thinking: 'A pensar…',
-  speaking: 'A falar… (diz «Olivia, para» ou carrega em Esc)',
+  speaking: 'A falar… (interrompe quando quiseres, ou carrega em Esc)',
 }
 
 /** Mostra que o microfone está ligado e o que a OLIVIA percebeu. */
@@ -29,6 +29,9 @@ export function VoiceBar({ voice }: { voice: ReturnType<typeof useVoiceMode> }) 
           {voice.percent === null ? LABELS[state] : `A descarregar o modelo de voz (cerca de 600 MB)… ${voice.percent}%`}
         </span>
         {state === 'speaking' && <button onClick={interrupt}>Calar</button>}
+        <button aria-pressed={voice.continuous} onClick={voice.toggleContinuous} title="Depois de responder, fica a ouvir-te sem teres de dizer «Olivia»">
+          {voice.continuous ? 'Conversa contínua' : 'Só com «Olivia»'}
+        </button>
         <button onClick={voice.toggle}>Desligar</button>
       </div>
       {voice.heard && <small>Ouvi: «{voice.heard}»</small>}

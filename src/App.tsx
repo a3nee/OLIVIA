@@ -9,12 +9,13 @@ import { SettingsPanel, type SettingsTab } from './components/SettingsPanel.tsx'
 import { PluginsPanel } from './components/PluginsPanel.tsx'
 import { ArtifactsPanel } from './components/ArtifactsPanel.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
+import { Today } from './components/Today.tsx'
 import { VoiceBar } from './components/VoiceBar.tsx'
 import { useVoiceMode } from './voice.ts'
 import { speak } from './speech.ts'
 import type { Notice } from '../shared/types.ts'
 
-export type View = { kind: 'chat'; id: string | null } | { kind: 'settings'; tab?: SettingsTab } | { kind: 'plugins' } | { kind: 'artifacts' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
+export type View = { kind: 'today' } | { kind: 'chat'; id: string | null } | { kind: 'settings'; tab?: SettingsTab } | { kind: 'plugins' } | { kind: 'artifacts' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
 
 /** Definições da próxima conversa, antes de ela existir. */
 export type Draft = Pick<Conversation, 'projectId' | 'modelId' | 'effort' | 'mode' | 'useMemory' | 'web'>
@@ -31,7 +32,10 @@ const initialDraft = (): Draft => ({
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null)
-  const [view, setView] = useState<View>({ kind: 'chat', id: null })
+  // A primeira vez que se abre em cada dia começa no «Hoje».
+  const [view, setView] = useState<View>(() => (localStorage.getItem('today') === new Date().toDateString() ? { kind: 'chat', id: null } : { kind: 'today' }))
+  useEffect(() => localStorage.setItem('today', new Date().toDateString()), [])
+  const [running, setRunning] = useState<string[]>([])
   const [draft, setDraft] = useState<Draft>(initialDraft)
   const [error, setError] = useState('')
   // Em ecrãs estreitos a barra lateral começa fechada.
@@ -55,7 +59,15 @@ export function App() {
   const idle = useRef(false)
   idle.current = voice.state === 'listening'
   useEffect(() => {
+    let before = ''
     const check = async () => {
+      // As tarefas em segundo plano criam conversas sem passar por aqui.
+      const tasks = await api<string[]>('tasks').catch(() => null)
+      if (tasks && tasks.join() !== before) {
+        before = tasks.join()
+        setRunning(tasks)
+        void reload()
+      }
       const found = await api<Notice[]>('assistant/notices').catch(() => [])
       if (!found.length) return
       setNotices((list) => [...list, ...found])
@@ -64,9 +76,18 @@ export function App() {
       if (idle.current) speak(found.map((n) => `${n.title}. ${n.text.slice(0, 600)}`).join('\n'), () => {})
       void reload()
     }
-    const timer = setInterval(check, 10_000)
+    const timer = setInterval(check, 4_000)
     return () => clearInterval(timer)
   }, [reload])
+
+  // A janela rápida pede para abrir aqui uma conversa.
+  useEffect(
+    () =>
+      window.olivia?.onOpenConversation?.((id) => {
+        void reload().then(() => setView({ kind: 'chat', id }))
+      }),
+    [reload],
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -122,6 +143,7 @@ export function App() {
       <Sidebar
         state={state}
         view={view}
+        running={running}
         onOpen={go}
         voiceOn={voice.enabled}
         onVoice={voice.toggle}
@@ -147,13 +169,39 @@ export function App() {
             <span>
               <strong>{n.title}:</strong> {n.text.slice(0, 300)}
             </span>
+            {n.conversationId && (
+              <button
+                className="open"
+                onClick={() => {
+                  go({ kind: 'chat', id: n.conversationId! })
+                  setNotices((list) => list.filter((x) => x !== n))
+                }}
+              >
+                Abrir
+              </button>
+            )}
             <button className="ghost" onClick={() => setNotices((list) => list.filter((x) => x !== n))} aria-label="Fechar">
               <Icon name="x" />
             </button>
           </div>
         ))}
+        {view.kind === 'today' && (
+          <Today state={state} running={running} onChat={(id) => go({ kind: 'chat', id })} onSettings={(tab) => go({ kind: 'settings', tab })} onError={setError} />
+        )}
         {view.kind === 'chat' && (
           <Chat
+            onBackground={async (content, modelId) => {
+              try {
+                const task = await api<Conversation>('tasks', 'POST', { content, modelId, effort: draft.effort })
+                upsert(task)
+                setRunning((ids) => [...ids, task.id])
+                setError('')
+                return true
+              } catch (e) {
+                setError((e as Error).message)
+                return false
+              }
+            }}
             spoken={spoken}
             conversationId={view.id}
             state={state}

@@ -47,3 +47,16 @@ export function seemsUnfinished(text: string) {
 /** Frases que só servem para a mandar calar. */
 export const isDismissal = (text: string) =>
   /^\W*(para|pára|esquece|nada|cancela|deixa estar|obrigad[oa])\W*$/i.test(text)
+
+const words = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+
+/**
+ * Na conversa contínua não há o nome a separar a pessoa do eco: só interrompe quem diz
+ * pelo menos duas palavras que, na maioria, ela não acabou de dizer.
+ */
+export function isInterruption(heard: string, saying: string, minWords = 2) {
+  const said = words(heard)
+  if (said.length < minWords) return false
+  const hers = new Set(words(saying))
+  return said.filter((w) => hers.has(w)).length / said.length < 0.6
+}

@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut,
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startUpdates } from './updates.ts'
+import { startQuick } from './quick.ts'
 
 let window: BrowserWindow | undefined
 let origin = ''
@@ -220,6 +221,13 @@ if (!app.requestSingleInstanceLock()) {
       createWindow()
       createTray()
       startUpdates()
+      startQuick(origin, (id) => {
+        showWindow()
+        const target = window!
+        const send = () => target.webContents.send('open-conversation', id)
+        if (target.webContents.isLoading()) target.webContents.once('did-finish-load', send)
+        else send()
+      })
       // Mostra ou esconde a OLIVIA a partir de qualquer programa.
       globalShortcut.register('Control+Alt+O', () => (window?.isFocused() ? window.hide() : showWindow()))
       // Fala para a OLIVIA sem dizer o nome.

@@ -95,6 +95,15 @@ const ACTIONS: Record<string, Action> = {
       return `Lembrete marcado para ${when(r.at)}.`
     },
   },
+  'tarefa.criar': {
+    help: '{"pedido":"Compara os melhores portáteis até 1200 € e faz uma tabela"} — trabalho demorado (pesquisas, comparações, relatórios) que a pessoa quer que faças em segundo plano ou "e avisa-me quando acabares". O pedido tem de se perceber sozinho, sem esta conversa',
+    run: async (a) => {
+      // Importado só aqui: as tarefas usam o chat, que usa as ações.
+      const { startTask } = await import('./tasks.ts')
+      startTask(str(a.pedido))
+      return 'A tarefa está a correr em segundo plano. Aviso quando acabar.'
+    },
+  },
   'lembrete.listar': {
     help: '{} — lembretes marcados',
     read: true,
@@ -244,7 +253,7 @@ export const pluginOn = (plugin: string) => !getSettings().assistant.disabledPlu
 
 /** Pelo telemóvel só os lembretes: nada que mexa no computador ou nas contas. */
 const allowed = (name: string, source: Source) =>
-  source !== 'watch' && (source !== 'phone' || name.startsWith('lembrete.')) && pluginOn(PLUGINS[name.split('.')[0]]) && (ACTIONS[name].available?.() ?? true)
+  source !== 'watch' && (name !== 'tarefa.criar' || source === 'app') && (source !== 'phone' || name.startsWith('lembrete.')) && pluginOn(PLUGINS[name.split('.')[0]]) && (ACTIONS[name].available?.() ?? true)
 
 export function actionsNote(source: Source, canBuild = false): string {
   if (source === 'watch') return ''

@@ -10,6 +10,7 @@ interface Props {
   state: AppState
   view: View
   voiceOn: boolean
+  running: string[]
   onVoice: () => void
   onOpen: (view: View) => void
   onNewChat: (projectId?: string | null) => void
@@ -34,7 +35,7 @@ function groupByDate(list: Conversation[]): [string, Conversation[]][] {
     .filter(([, items]) => items.length)
 }
 
-export function Sidebar({ state, view, voiceOn, onVoice, onOpen, onNewChat, onRename, onPin, onDelete }: Props) {
+export function Sidebar({ state, view, running, voiceOn, onVoice, onOpen, onNewChat, onRename, onPin, onDelete }: Props) {
   const [search, setSearch] = useState('')
   const [renaming, setRenaming] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -86,6 +87,7 @@ export function Sidebar({ state, view, voiceOn, onVoice, onOpen, onNewChat, onRe
           <button className="item" onClick={() => onOpen({ kind: 'chat', id: c.id })} title={c.title}>
             {c.title}
           </button>
+          {running.includes(c.id) && <i className="spin" title="A trabalhar" />}
           <span className="actions">
             <button onClick={() => onPin(c)} title={c.pinned ? 'Desafixar' : 'Fixar'} className={c.pinned ? 'filled' : ''}>
               <Icon name="pin" />
@@ -121,6 +123,9 @@ export function Sidebar({ state, view, voiceOn, onVoice, onOpen, onNewChat, onRe
         <input id="search" placeholder="Procurar" value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
 
+      <button className={view.kind === 'today' ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind: 'today' })}>
+        <Icon name="sun" /> Hoje
+      </button>
       {(['plugins', 'artifacts'] as const).map((kind) => (
         <button key={kind} className={view.kind === kind ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind })}>
           <Icon name={kind === 'plugins' ? 'plug' : 'shapes'} /> {kind === 'plugins' ? 'Plugins' : 'Artifacts'}

@@ -1,5 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
+import { Quick } from './Quick.tsx'
+import '@fontsource-variable/inter'
 import './styles.css'
 import './answer.css'
 import './settings.css'
@@ -11,4 +13,4 @@ if (window.olivia) document.documentElement.classList.add('desktop')
 
 startTheme()
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(location.hash === '#rapido' ? <Quick /> : <App />)

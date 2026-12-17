@@ -8,6 +8,11 @@ import { createInterface } from 'node:readline'
  * .cmd; lançá-los por uma shell abriria a porta a injeção de comandos.
  */
 export function findCli(name: string): { command: string; args: string[] } | null {
+  // O instalador do Antigravity mexe no PATH, mas uma app já aberta não dá por isso.
+  if (name === 'agy' && process.env.LOCALAPPDATA) {
+    const exe = join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe')
+    if (existsSync(exe)) return { command: exe, args: [] }
+  }
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
     if (!dir) continue
     if (process.platform !== 'win32') {
