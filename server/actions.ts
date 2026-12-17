@@ -164,7 +164,10 @@ const ACTIONS: Record<string, Action> = {
   'imagem.gerar': {
     help: '{"descricao":"descrição detalhada em inglês","formato":"quadrado"|"horizontal"|"vertical"} — cria uma imagem',
     available: canGenerate,
-    run: async (a) => ({ text: 'Imagem criada.', show: `![Imagem gerada](${await generateImage(str(a.descricao), str(a.formato))})` }),
+    run: async (a) => {
+      const { url, by } = await generateImage(str(a.descricao), str(a.formato))
+      return { text: `Imagem criada com ${by}.`, show: `![Imagem gerada](${url})` }
+    },
   },
   'pc.abrir': { help: '{"app":"Spotify"} — abre uma aplicação instalada', available: pcOn, run: (a) => pc.openApp(str(a.app)) },
   'pc.site': {
@@ -265,7 +268,7 @@ export function actionsNote(source: Source, canBuild = false): string {
   const missing = [
     !google.connected() && 'Gmail, Calendar e Drive (liga-se a conta Google em Definições → Contas)',
     !(getKey('github') && getKey('notion')) && 'GitHub e Notion (ligam-se na página Plugins)',
-    !canGenerate() && 'gerar imagens (liga-se a Cloudflare na página Plugins)',
+    !canGenerate() && 'gerar imagens (liga-se o Gemini em Definições → Modelos, ou a Cloudflare na página Plugins)',
     !getSettings().assistant.documentsFolder && 'procurar documentos (escolhe-se a pasta em Definições → Assistente)',
   ].filter(Boolean)
   const skills = source === 'phone' ? [] : enabledSkills()

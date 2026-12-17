@@ -51,7 +51,7 @@ export function PluginsPanel({ settings, onChange, onConfigure, onError }: Props
     { id: 'drive', group: 'Google', name: 'Google Drive', icon: 'folder', about: 'Procura e lê os teus ficheiros. Não os altera.', missing: google, configure: 'contas' },
     { id: 'meteorologia', group: 'Informação', name: 'Meteorologia', icon: 'globe', about: 'O tempo de hoje e dos próximos dias, pelo Open-Meteo.' },
     { id: 'wikipedia', group: 'Informação', name: 'Wikipédia', icon: 'search', about: 'Consulta artigos em português.' },
-    { id: 'imagens', group: 'Informação', name: 'Gerar imagens', icon: 'edit', about: nvidia ? 'Cria imagens com o FLUX, na Cloudflare (reserva: NVIDIA).' : 'Cria imagens com o FLUX, na Cloudflare.', token: 'cloudflare' },
+    { id: 'imagens', group: 'Informação', name: 'Gerar imagens', icon: 'edit', about: settings.providers.some((p) => p.kind === 'antigravity-cli' && p.enabled) ? 'Cria imagens com o Nano Banana, na tua subscrição Google. Reserva: o FLUX, na Cloudflare.' : nvidia ? 'Cria imagens com o FLUX, na Cloudflare (reserva: NVIDIA).' : 'Cria imagens com o FLUX, na Cloudflare.', token: 'cloudflare' },
     { id: 'github', group: 'Trabalho', name: 'GitHub', icon: 'brain', about: 'Notificações, issues e pull requests.', token: 'github' },
     { id: 'notion', group: 'Trabalho', name: 'Notion', icon: 'file', about: 'Procura e lê as tuas páginas.', token: 'notion' },
     { id: 'documentos', group: 'Trabalho', name: 'Documentos do PC', icon: 'folder', about: 'Procura em PDF, Word e texto de uma pasta.', missing: assistant.documentsFolder ? undefined : 'Escolher a pasta', configure: 'assistente' },

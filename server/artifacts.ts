@@ -2,7 +2,7 @@
 import type { Artifact, Conversation, Message } from '../shared/types.ts'
 
 const CODE = /^```([\w+#.-]*)[^\n]*\n([\s\S]*?)^```/gm
-const IMAGE = /!\[[^\]]*\]\((\/api\/images\/[\w-]+\.jpg)\)/g
+const IMAGE = /!\[[^\]]*\]\((\/api\/images\/[\w-]+\.(?:jpg|png))\)/g
 /** Blocos que são da própria app, não trabalho feito para a pessoa. */
 const INTERNAL = new Set(['acao', 'perguntas'])
 /** Um excerto de duas linhas não é um artefacto. */

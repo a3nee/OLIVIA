@@ -185,8 +185,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
 
   if (resource === 'images' && method === 'GET') {
     const file = join(IMAGES, id ?? '')
-    if (!/^[\w-]+\.jpg$/.test(id ?? '') || !existsSync(file)) throw new HttpError(404, 'Imagem não encontrada')
-    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000' })
+    if (!/^[\w-]+\.(jpg|png)$/.test(id ?? '') || !existsSync(file)) throw new HttpError(404, 'Imagem não encontrada')
+    res.writeHead(200, { 'Content-Type': id!.endsWith('.png') ? 'image/png' : 'image/jpeg', 'Cache-Control': 'private, max-age=31536000' })
     return createReadStream(file).pipe(res)
   }
 

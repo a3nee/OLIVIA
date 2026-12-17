@@ -53,7 +53,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
         // Uma imagem carregada automaticamente poderia enviar dados para fora.
         img: ({ src, alt }) =>
           // As geradas pela própria app podem aparecer.
-          typeof src === 'string' && /^\/api\/images\/[\w-]+\.jpg$/.test(src) ? (
+          typeof src === 'string' && /^\/api\/images\/[\w-]+\.(jpg|png)$/.test(src) ? (
             <Zoomable src={src} alt={alt ?? ''} />
           ) : (
           <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer noopener">

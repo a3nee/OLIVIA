@@ -19,7 +19,7 @@ function download(a: Artifact) {
   const link = document.createElement('a')
   link.href = a.kind === 'imagem' ? a.content : URL.createObjectURL(new Blob([a.content], { type: 'text/plain' }))
   const name = a.title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'artefacto'
-  link.download = `${name}.${a.kind === 'imagem' ? 'jpg' : (EXTENSIONS[a.language] ?? (a.language || 'txt'))}`
+  link.download = `${name}.${a.kind === 'imagem' ? (a.content.endsWith('.png') ? 'png' : 'jpg') : (EXTENSIONS[a.language] ?? (a.language || 'txt'))}`
   link.click()
   if (a.kind !== 'imagem') URL.revokeObjectURL(link.href)
 }

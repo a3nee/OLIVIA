@@ -421,3 +421,17 @@ test('o aviso de que uma ação começou só chega se ela for mesmo correr', asy
   assert.equal((await runAction(call, 'app', true, async () => (assert.deepEqual(started, []), true), note)).ok, true)
   assert.deepEqual(started, ['lembrete.criar'])
 })
+
+test('a imagem do Nano Banana só é lida da pasta da própria conversa', async () => {
+  const { imageFrom } = await import('../server/images.ts')
+  const { mkdirSync } = await import('node:fs')
+  const brain = mkdtempSync(join(tmpdir(), 'olivia-brain-'))
+  const id = '5b972bd9-796c-456f-9126-3cc01d402a0d'
+  mkdirSync(join(brain, id))
+  writeFileSync(join(brain, id, 'notas.txt'), 'nada')
+  await assert.rejects(imageFrom(id, brain), /nenhuma imagem/)
+  writeFileSync(join(brain, id, 'banana.jpg'), 'jpg')
+  assert.equal((await imageFrom(id, brain)).toString(), 'jpg')
+  await assert.rejects(imageFrom('../../outra', brain), /nenhuma imagem/)
+  await assert.rejects(imageFrom('', brain), /nenhuma imagem/)
+})
