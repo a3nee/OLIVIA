@@ -257,6 +257,8 @@ export type StreamEvent =
   | { type: 'route'; label: string }
   | { type: 'project'; project: Project }
   | { type: 'activity'; text: string }
+  /** Uma imagem está a ser feita, com este formato; null quando acabou. */
+  | { type: 'generating'; shape: string | null }
   | { type: 'permission'; id: string; tool: string; detail: string }
   | { type: 'done'; message: Message; conversation: Conversation }
   | { type: 'error'; message: string }

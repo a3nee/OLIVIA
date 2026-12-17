@@ -1,3 +1,4 @@
+import { Generating } from './Generating.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { AUTO, EFFORT_LABELS, type AppState, type Attachment, type Conversation, type Message, type Project } from '../../shared/types.ts'
 import { MEDIA_MODEL } from '../../shared/models.ts'
@@ -39,6 +40,8 @@ interface Props {
 interface Live {
   text: string
   activity: string[]
+  /** Formato da imagem que está a ser feita agora. */
+  generating?: string | null
   route?: string
   permissions: { id: string; tool: string; detail: string }[]
   /** A pessoa já disse para não perguntar mais nesta resposta. */
@@ -165,6 +168,7 @@ export function Chat(props: Props) {
           }
         }
         if (event.type === 'route') entry.route = event.label
+        if (event.type === 'generating') entry.generating = event.shape
         if (event.type === 'project') props.onProject(event.project)
         if (event.type === 'user') {
           if (current.current === id) setMessages((list) => [...list.filter((m) => m.id !== event.message.id), event.message])
@@ -399,6 +403,7 @@ export function Chat(props: Props) {
             <Who label={live.route ?? ''} effort={null} />
             <Steps list={live.activity} />
             <Markdown text={hideMemoryTags(live.text).replace(/```acao[\s\S]*?(```|$)/g, '')} />
+            {live.generating && <Generating shape={live.generating} />}
             {live.permissions.map((p) => (
               <div key={p.id} className="card permission" role="alertdialog" aria-label="Pedido de autorização">
                 {p.tool === 'projeto.criar' ? (
@@ -428,11 +433,13 @@ export function Chat(props: Props) {
                 )}
               </div>
             ))}
-            <span className="typing" role="status" aria-label="A responder">
-              <i />
-              <i />
-              <i />
-            </span>
+            {!live.generating && (
+              <span className="typing" role="status" aria-label="A responder">
+                <i />
+                <i />
+                <i />
+              </span>
+            )}
           </article>
         )}
         <div ref={end} />

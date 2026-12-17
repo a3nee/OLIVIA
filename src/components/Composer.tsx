@@ -101,13 +101,19 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
     return () => window.removeEventListener('olivia:prefill', fill)
   }, [])
 
-  const voice = useDictation(
-    (said) => {
-      setText((t) => (t.trim() ? `${t.trimEnd()} ${said}` : said))
-      area.current?.focus()
-    },
-    onError,
-  )
+  // O que já estava escrito quando o ditado começou; o que se diz entra a seguir.
+  const before = useRef('')
+  const voice = useDictation((said) => {
+    const base = before.current
+    setText(!said ? base : base.trim() ? `${base.trimEnd()} ${said}` : said)
+    requestAnimationFrame(() => area.current?.scrollTo({ top: area.current.scrollHeight }))
+  }, onError)
+  const dictating = voice.state !== 'idle'
+  const dictate = () => {
+    before.current = text
+    area.current?.focus()
+    void voice.start()
+  }
   useEffect(() => {
     if (voice.state !== 'recording') return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && voice.stop(true)
@@ -116,13 +122,14 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
   }, [voice])
 
   const submit = () => {
-    if (busy || (!text.trim() && !files.length)) return
+    if (busy || dictating || (!text.trim() && !files.length)) return
     onSend(text, files)
     setText('')
     setFiles([])
   }
 
   const background = async () => {
+    if (dictating) return
     if (await onBackground(text)) setText('')
   }
 
@@ -195,6 +202,7 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
         autoFocus
         placeholder="Escreve uma mensagem…"
         value={text}
+        readOnly={dictating}
         rows={1}
         onChange={(e) => {
           setText(e.target.value)
@@ -229,8 +237,8 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
           {voice.percent !== null
             ? `A descarregar o modelo de voz (só da primeira vez, cerca de 600 MB)… ${voice.percent}%`
             : voice.state === 'recording'
-              ? 'A ouvir… clica no quadrado para transcrever, Esc para cancelar.'
-              : 'A transcrever…'}
+              ? 'A ouvir… clica no quadrado para acabar, Esc para cancelar.'
+              : 'A acabar de transcrever…'}
         </div>
       )}
       <div className="toolbar">
@@ -319,10 +327,10 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
 
         <button
           className={voice.state === 'recording' ? 'ghost mic recording' : 'ghost mic'}
-          onClick={() => (voice.state === 'recording' ? voice.stop() : void voice.start())}
+          onClick={() => (voice.state === 'recording' ? voice.stop() : dictate())}
           disabled={voice.state === 'transcribing'}
-          title={voice.state === 'recording' ? 'Parar e transcrever' : 'Falar'}
-          aria-label={voice.state === 'recording' ? 'Parar e transcrever' : 'Falar'}
+          title={voice.state === 'recording' ? 'Parar' : 'Falar'}
+          aria-label={voice.state === 'recording' ? 'Parar' : 'Falar'}
         >
           <Icon name={voice.state === 'recording' ? 'stop' : 'mic'} />
         </button>

@@ -302,6 +302,8 @@ export async function runAction(
   source: Source,
   tainted: boolean,
   approve: (tool: string, detail: string) => Promise<boolean>,
+  /** Chamado mesmo antes de a ação correr, já depois de qualquer autorização. */
+  onStart?: (name: string) => void,
 ) {
   const name = str(call?.acao)
   const action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : undefined
@@ -318,6 +320,7 @@ export async function runAction(
     // Depois de ler texto de outros, tudo o que mude alguma coisa é confirmado.
     const ask = action.confirm?.(call) || (tainted && !action.read ? JSON.stringify(call) : '')
     if (ask && !(await approve(name, ask))) throw new Error('A pessoa não autorizou.')
+    onStart?.(name)
     const result = await action.run(call)
     return { ...base, ok: true, ...(typeof result === 'string' ? { text: result } : result) }
   } catch (e) {

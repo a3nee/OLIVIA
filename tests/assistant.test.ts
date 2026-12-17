@@ -410,3 +410,14 @@ test('no Auto, uma subscrição a 97% passa a vez à outra', async () => {
     api.close()
   }
 })
+
+test('o aviso de que uma ação começou só chega se ela for mesmo correr', async () => {
+  const started: string[] = []
+  const note = (name: string) => void started.push(name)
+  const soon = new Date(Date.now() + 3_600_000).toISOString().slice(0, 16)
+  const call = { acao: 'lembrete.criar', texto: 'Regar', quando: soon }
+  assert.equal((await runAction(call, 'app', true, async () => false, note)).ok, false)
+  assert.deepEqual(started, [])
+  assert.equal((await runAction(call, 'app', true, async () => (assert.deepEqual(started, []), true), note)).ok, true)
+  assert.deepEqual(started, ['lembrete.criar'])
+})

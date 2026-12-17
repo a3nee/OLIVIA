@@ -1,3 +1,4 @@
+import { createLive, findCut } from '../src/live.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { tmpdir } from 'node:os'
@@ -146,4 +147,53 @@ test('uma resposta longa é cortada, e calar acaba logo', async () => {
   createSpeaker(() => (ended = true)).add('Uma. ')
   stopSpeaking()
   assert.ok(ended)
+})
+
+// Ditado ao vivo: blocos de 512 amostras, ~31 por segundo.
+const sound = (seconds: number, amplitude: number) =>
+  Array.from({ length: Math.round((seconds * 16_000) / 512) }, () => new Float32Array(512).fill(amplitude))
+
+test('o ditado fecha o texto nas pausas e não corta a meio da fala', () => {
+  assert.equal(findCut(sound(6, 0.2)), 0)
+  assert.equal(findCut([...sound(1, 0.2), ...sound(0.6, 0)]), 0)
+  const cut = findCut([...sound(4, 0.2), ...sound(0.8, 0), ...sound(2, 0.2)])
+  assert.ok(cut > sound(4, 0.2).length && cut < sound(4.8, 0).length, String(cut))
+  // Sem pausas nenhumas, corta antes dos 30 s do Whisper.
+  const long = findCut(sound(32, 0.2))
+  assert.ok(long > sound(19, 0).length && long < sound(25, 0).length, String(long))
+})
+
+test('o ditado mostra texto antes de a pessoa acabar e junta os pedaços no fim', async () => {
+  const shown: string[] = []
+  let calls = 0
+  const live = createLive(async () => `t${++calls}`, (text) => shown.push(text))
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+  for (const f of sound(1, 0.2)) live.push(f)
+  await settle()
+  assert.ok(shown.length > 0)
+  for (const f of [...sound(3, 0.2), ...sound(0.8, 0), ...sound(1.5, 0.2)]) live.push(f)
+  await settle()
+  live.finish()
+  const { text } = await live.done
+  assert.ok(text.split(' ').length >= 2, text)
+  assert.equal(shown.at(-1), text)
+})
+
+test('o ditado cancelado não escreve mais nada e o silêncio não vai ao Whisper', async () => {
+  let calls = 0
+  const silent = createLive(async () => `t${++calls}`, () => {})
+  for (const f of sound(5, 0.001)) silent.push(f)
+  silent.finish()
+  assert.deepEqual(await silent.done, { text: '', heard: false })
+  assert.equal(calls, 0)
+
+  const shown: string[] = []
+  let release = (_: string) => {}
+  const live = createLive(() => new Promise((resolve) => (release = resolve)), (text) => shown.push(text))
+  for (const f of sound(1, 0.2)) live.push(f)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  live.cancel()
+  release('tarde demais')
+  await live.done
+  assert.deepEqual(shown, [])
 })

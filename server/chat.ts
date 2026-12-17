@@ -304,7 +304,9 @@ export async function send(
         }
         const results = []
         for (const call of calls.slice(0, 8)) {
-          const done = await runAction(call, source, tainted, approve)
+          const done = await runAction(call, source, tainted, approve, (name) => {
+            if (name === 'imagem.gerar') emit({ type: 'generating', shape: String(call.formato ?? 'quadrado') })
+          })
           tainted ||= done.untrusted
           results.push(done)
           const note = `${done.ok ? '✓' : '✗'} ${done.name}${done.read ? '' : `: ${done.text}`}`
@@ -312,6 +314,7 @@ export async function send(
           emit({ type: 'activity', text: note })
           if (done.show) say(`\n\n${done.show}`)
           if (!done.ok && !done.read) say(`\n\nNão consegui: ${done.text}`)
+          if (done.name === 'imagem.gerar') emit({ type: 'generating', shape: null })
         }
         if (!results.some((r) => r.read) || round >= 4 || signal.aborted) break
         // O modelo lê o que pediu e responde.

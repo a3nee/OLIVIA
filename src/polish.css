@@ -369,3 +369,10 @@ html.quick, html.quick body, html.quick #root { background: transparent; height:
 .bar button { white-space: nowrap; flex: none; }
 .bar .chip { white-space: nowrap; overflow: hidden; min-width: 0; }
 .chat-split:has(.preview-pane) .bar .chip { display: none; }
+
+/* Enquanto uma imagem é feita: o lugar dela, com a malha de pontos a ondular. */
+.generating { position: relative; width: 100%; margin: 10px 0; border-radius: 28px; overflow: hidden; background: #1a1a1a; box-shadow: inset 0 0 28px rgb(0 0 0 / .55); animation: generating-in .4s ease both; }
+.generating canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; -webkit-mask-image: radial-gradient(135% 125% at 50% 45%, #000 62%, transparent 100%); mask-image: radial-gradient(135% 125% at 50% 45%, #000 62%, transparent 100%); }
+:root[data-theme='light'] .generating { background: #ececec; box-shadow: none; }
+@keyframes generating-in { from { opacity: 0; transform: scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .generating { animation: none; } }

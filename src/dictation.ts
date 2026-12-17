@@ -1,71 +1,67 @@
 import { useEffect, useRef, useState } from 'react'
+import { createLive } from './live.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
-
-async function toSamples(blob: Blob): Promise<Float32Array> {
-  // O Whisper espera 16 kHz; o contexto converte ao descodificar.
-  const context = new AudioContext({ sampleRate: 16_000 })
-  try {
-    return (await context.decodeAudioData(await blob.arrayBuffer())).getChannelData(0)
-  } finally {
-    void context.close()
-  }
-}
 
 export type DictationState = 'idle' | 'recording' | 'transcribing'
 
-/** Grava o microfone e devolve o texto dito. */
+type Session = { live: ReturnType<typeof createLive>; release: () => void }
+
+/**
+ * Ouve o microfone e vai entregando o texto enquanto a pessoa fala.
+ * `onText` recebe de cada vez tudo o que foi dito até agora; ao cancelar, recebe ''.
+ */
 export function useDictation(onText: (text: string) => void, onError: (message: string) => void) {
   const [state, setState] = useState<DictationState>('idle')
   const [percent, setPercent] = useState<number | null>(null)
-  const recorder = useRef<MediaRecorder | null>(null)
-  const discard = useRef(false)
+  const session = useRef<Session | null>(null)
   const starting = useRef(false)
+  const callbacks = useRef({ onText, onError })
+  callbacks.current = { onText, onError }
 
   useEffect(() => onModelProgress(setPercent), [])
 
   const start = async () => {
-    if (starting.current || state !== 'idle') return
+    if (starting.current || session.current) return
     starting.current = true
+    let stream: MediaStream | undefined
+    let context: AudioContext | undefined
+    const release = () => {
+      stream?.getTracks().forEach((t) => t.stop())
+      if (context && context.state !== 'closed') void context.close()
+    }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const chunks: Blob[] = []
-      const media = new MediaRecorder(stream)
-      media.ondataavailable = (e) => chunks.push(e.data)
-      media.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop())
-        recorder.current = null
-        if (discard.current) return setState('idle')
-        setState('transcribing')
-        try {
-          const audio = await toSamples(new Blob(chunks, { type: media.mimeType }))
-          // Em silêncio o Whisper inventa frases: nem vale a pena perguntar.
-          if (!audio.some((v) => Math.abs(v) > 0.02)) {
-            setState('idle')
-            return onError('Não ouvi nada. Confirma o microfone.')
-          }
-          transcribe(audio).then(
-            (text) => {
-              setState('idle')
-              if (text) onText(text)
-              else onError('Não percebi nada. Tenta outra vez.')
-            },
-            (e) => {
-              setState('idle')
-              onError(`Não consegui transcrever: ${e.message}`)
-            },
-          )
-        } catch {
-          setState('idle')
-          onError('Não consegui ler a gravação.')
-        }
-      }
-      recorder.current = media
-      discard.current = false
-      media.start()
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      // O Whisper espera 16 kHz; o contexto converte o que vem do microfone.
+      context = new AudioContext({ sampleRate: 16_000 })
+      await context.audioWorklet.addModule('/mic.js')
+      const node = new AudioWorkletNode(context, 'mic', { numberOfOutputs: 0 })
+      const live = createLive(transcribe, (text) => callbacks.current.onText(text))
+      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => live.push(data)
+      context.createMediaStreamSource(stream).connect(node)
+      const current: Session = { live, release }
+      session.current = current
       setState('recording')
-      // Adianta o carregamento enquanto a pessoa fala; um erro aparece na transcrição.
+      live.done
+        .then(
+          ({ text, heard }) => {
+            if (session.current !== current || text) return
+            // Em silêncio o Whisper inventa frases: esse som nem lhe chega.
+            callbacks.current.onError(heard ? 'Não percebi nada. Tenta outra vez.' : 'Não ouvi nada. Confirma o microfone.')
+          },
+          (e: Error) => {
+            if (session.current === current) callbacks.current.onError(`Não consegui transcrever: ${e.message}`)
+          },
+        )
+        .finally(() => {
+          release()
+          if (session.current !== current) return
+          session.current = null
+          setState('idle')
+        })
+      // Adianta o carregamento; um erro aparece na transcrição.
       transcribe().catch(() => {})
     } catch {
+      release()
       onError('Não consegui usar o microfone. Confirma que está ligado e autorizado nas definições do Windows.')
     } finally {
       starting.current = false
@@ -73,8 +69,18 @@ export function useDictation(onText: (text: string) => void, onError: (message: 
   }
 
   const stop = (cancel = false) => {
-    discard.current = cancel
-    recorder.current?.stop()
+    const current = session.current
+    if (!current) return
+    current.release()
+    if (cancel) {
+      session.current = null
+      current.live.cancel()
+      callbacks.current.onText('')
+      setState('idle')
+    } else {
+      setState('transcribing')
+      current.live.finish()
+    }
   }
 
   // Ao sair do ecrã o microfone não pode ficar ligado.
