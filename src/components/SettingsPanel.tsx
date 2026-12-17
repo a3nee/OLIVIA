@@ -238,6 +238,13 @@ function ProviderCard({ provider, models, onPatch, onModels, onKey, onRemove, on
   const [key, setKey] = useState('')
   const [newModel, setNewModel] = useState('')
   const api_ = provider.kind === 'openai'
+  const [open, setOpen] = useState(provider.enabled && !models.length)
+  const active = models.filter((m) => m.enabled).length
+  const summary = !provider.enabled
+    ? 'Desligado'
+    : !models.length
+      ? 'Sem modelos ainda'
+      : active === 1 ? '1 modelo ativo' : `${active} modelos ativos`
 
   const discover = async () => {
     setLoading(true)
@@ -260,13 +267,28 @@ function ProviderCard({ provider, models, onPatch, onModels, onKey, onRemove, on
   const patchModel = (id: string, patch: Partial<Model>) => onModels(models.map((m) => (m.id === id ? { ...m, ...patch } : m)))
 
   return (
-    <section className={provider.enabled ? 'card' : 'card off'}>
-      <label className="check title">
-        <input type="checkbox" checked={provider.enabled} onChange={(e) => onPatch({ enabled: e.target.checked })} />
-        {provider.name}
-      </label>
+    <section className={provider.enabled ? 'card provider' : 'card provider off'}>
+      <div className="provider-head">
+        <button className="provider-open" aria-expanded={provider.enabled && open} disabled={!provider.enabled} onClick={() => setOpen(!open)}>
+          <span className="provider-mark" aria-hidden="true">{provider.name.charAt(0).toUpperCase()}</span>
+          <span className="provider-name">
+            {provider.name}
+            <small>{summary}</small>
+          </span>
+          {provider.enabled && <Icon name="chevron" />}
+        </button>
+        <input
+          type="checkbox"
+          aria-label={`Usar ${provider.name}`}
+          checked={provider.enabled}
+          onChange={(e) => {
+            onPatch({ enabled: e.target.checked })
+            setOpen(e.target.checked)
+          }}
+        />
+      </div>
 
-      {provider.enabled && (
+      {provider.enabled && open && (
         <>
           {api_ && (
             <>

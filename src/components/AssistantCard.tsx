@@ -117,7 +117,13 @@ export function AssistantCard({ settings, save, onError, section }: Props) {
           </div>
         ))}
         {!state.routines.some((r) => r.name === MORNING.name) && (
-          <button onClick={() => call('assistant/routines', 'POST', MORNING)}>Adicionar resumo da manhã (dias úteis, 08:30)</button>
+          <div className="setting">
+            <span>
+              Resumo da manhã
+              <small>Tempo, compromissos, e-mails e lembretes. Dias úteis, às 08:30.</small>
+            </span>
+            <button onClick={() => call('assistant/routines', 'POST', MORNING)}>Ativar</button>
+          </div>
         )}
         <form
           className="row"
@@ -213,12 +219,17 @@ export function AssistantCard({ settings, save, onError, section }: Props) {
           </div>
         ) : (
           <>
-            <small className="hint">
-              Uma vez só: em console.cloud.google.com cria um projeto, ativa a «Gmail API», a «Google Calendar API» e a «Google Drive API», configura o ecrã
-              de consentimento (junta o teu e-mail aos utilizadores de teste) e cria um «ID de cliente OAuth» do tipo «Aplicação para
-              computador». Cola aqui o ID e o segredo. Enquanto o projeto estiver em teste, a Google pede para ligar outra vez ao fim
-              de 7 dias; publicar a app no ecrã de consentimento evita isso.
-            </small>
+            <details className="how">
+              <summary>Como ligar a conta Google (uma vez só)</summary>
+              <ol>
+                <li>Em console.cloud.google.com, cria um projeto.</li>
+                <li>Ativa a «Gmail API», a «Google Calendar API» e a «Google Drive API».</li>
+                <li>Configura o ecrã de consentimento e junta o teu e-mail aos utilizadores de teste.</li>
+                <li>Cria um «ID de cliente OAuth» do tipo «Aplicação para computador».</li>
+                <li>Cola aqui em baixo o ID e o segredo, e carrega em «Ligar conta».</li>
+              </ol>
+              <p>Enquanto o projeto estiver em teste, a Google pede para ligar outra vez ao fim de 7 dias. Publicar a app no ecrã de consentimento evita isso.</p>
+            </details>
             <input
               defaultValue={assistant.googleClientId}
               placeholder="ID de cliente (….apps.googleusercontent.com)"

@@ -36,12 +36,31 @@ export function VoiceCard({ settings, save, onChange, onError }: Props) {
   }
 
   return (
+    <>
+    <h3>Voz atual</h3>
+    <section className="card">
+      <div className="setting">
+        <span>
+          {settings.hasAzureKey ? 'Raquel' : 'Dii'}
+          <small>
+            {settings.hasAzureKey
+              ? 'Português de Portugal, pelo Azure. O texto lido é enviado à Microsoft.'
+              : 'Português de Portugal, gerada no teu computador. Só para uso não comercial.'}
+          </small>
+        </span>
+        <button onClick={test}>Ouvir</button>
+      </div>
+      {status && <small className="hint" role="status">{status}</small>}
+    </section>
+
+    <h3>Voz Raquel, pelo Azure (opcional)</h3>
     <section className="card">
       <small className="hint">
-        A OLIVIA fala com a voz Dii (português de Portugal), gerada no teu computador e só para uso não comercial. Se
-        preferires a Raquel, cria um recurso «Speech» gratuito (F0) no portal do Azure e cola aqui a chave e a região; o texto
-        lido passa a ser enviado à Microsoft.
+        Cria um recurso «Speech» gratuito (F0) no portal do Azure e cola aqui a chave e a região. O texto lido passa a ser
+        enviado à Microsoft.
       </small>
+      <label>
+        Chave
       <div className="row">
         <input
           type="password"
@@ -54,16 +73,17 @@ export function VoiceCard({ settings, save, onChange, onError }: Props) {
           {key || !settings.hasAzureKey ? 'Guardar chave' : 'Remover chave'}
         </button>
       </div>
-      <div className="row">
+      </label>
+      <label>
+        Região
         <input
           defaultValue={settings.azureRegion ?? 'westeurope'}
           onBlur={(e) => save({ ...settings, azureRegion: e.target.value.trim().toLowerCase() })}
           title="Região do recurso no Azure"
-          placeholder="Região (ex.: westeurope)"
+          placeholder="Ex.: westeurope"
         />
-        <button onClick={test}>Ouvir a voz</button>
-      </div>
-      {status && <small className="hint">{status}</small>}
+      </label>
     </section>
+    </>
   )
 }

@@ -391,3 +391,55 @@ html.quick, html.quick body, html.quick #root { background: transparent; height:
 .wave time { min-width: 30px; font-variant-numeric: tabular-nums; }
 .composer .wave { color: var(--strong); }
 @media (prefers-reduced-motion: reduce) { .transcript .word { animation: none; } }
+
+/* Definições: o nome à esquerda, o interruptor ou o botão à direita. */
+.settings .panel { max-width: 680px; }
+.settings .panel > h3 { margin-top: 22px; padding-left: 4px; }
+.settings .panel > h2 + p + h3 { margin-top: 8px; }
+.settings .panel .card { gap: 14px; }
+.settings .card > label.check, .settings .card .row:not(form) > label.check { flex: 1; min-height: 28px; }
+.settings .card > label.check input[type=checkbox], .settings .card .row:not(form) > label.check:first-child input[type=checkbox] { order: 2; margin-left: auto; flex: none; }
+.settings .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.settings .setting > span { display: flex; flex-direction: column; min-width: 0; font-weight: 500; }
+.settings .setting small { font-weight: 400; font-size: 12.5px; line-height: 1.45; }
+.settings .setting button { flex: none; }
+.settings .card label:not(.check) { gap: 7px; font-size: 13px; font-weight: 500; }
+.settings .card label:not(.check) :is(input, .row) { font-weight: 400; font-size: 14px; }
+
+/* Formulários de acrescentar: o texto numa linha inteira, o resto por baixo. */
+.settings .card form.row > input:first-child { flex-basis: 100%; }
+.settings .card form.row > button:last-child { margin-left: auto; }
+
+/* Fornecedores: uma linha cada, que abre. */
+.settings .panel .card.provider { padding: 8px 18px 8px 8px; gap: 12px; }
+.settings .panel .card.provider:has(.provider-open[aria-expanded='true']) { padding-bottom: 18px; }
+.provider > :not(.provider-head) { margin-left: 10px; }
+.provider-head { display: flex; align-items: center; gap: 12px; }
+.provider-head button.provider-open, :root[data-theme='light'] .card .provider-head button.provider-open:not(.primary):not(.link):not(.ghost) {
+  flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 12px;
+  padding: 8px; border-radius: 12px; background: transparent; color: inherit; text-align: left; font-weight: 500; transform: none;
+}
+.provider-head button.provider-open:hover:not(:disabled), :root[data-theme='light'] .card .provider-head button.provider-open:not(.primary):not(.link):not(.ghost):hover:not(:disabled) { background: var(--raised); }
+.provider-head button.provider-open:disabled { opacity: 1; cursor: default; }
+.provider-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: var(--raised); font-size: 15px; font-weight: 500; }
+.provider:not(.off) .provider-mark { background: var(--accent); color: var(--accent-text); }
+.provider-name { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.35; }
+.provider-name small { font-weight: 400; font-size: 12.5px; }
+.provider-open svg { flex: none; color: var(--faint); transition: transform .2s var(--ease); }
+.provider-open[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+/* Atalhos: a ação à esquerda, as teclas à direita. */
+.settings .shortcuts { grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: row dense; gap: 14px 18px; }
+.settings .shortcuts kbd { grid-column: 2; justify-self: end; font: 500 12px 'Inter Variable', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.settings .shortcuts span { grid-column: 1; }
+
+/* Instruções que só se leem quando fazem falta. */
+.how { font-size: 13px; color: var(--muted); }
+.how summary { cursor: pointer; color: var(--text); font-weight: 500; font-size: 14px; border-radius: 8px; }
+.how ol { margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; }
+.how p { margin: 12px 0 0; }
+
+/* Definições e Memória em ecrã inteiro: sem barra lateral, com a seta de voltar no canto. */
+.app.full aside { display: none; }
+.app.full .menu-toggle { left: 10px; }
+.app.full .bar { padding-left: 56px; }

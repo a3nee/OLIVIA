@@ -35,6 +35,10 @@ export function App() {
   // A primeira vez que se abre em cada dia começa no «Hoje».
   const [view, setView] = useState<View>(() => (localStorage.getItem('today') === new Date().toDateString() ? { kind: 'chat', id: null } : { kind: 'today' }))
   useEffect(() => localStorage.setItem('today', new Date().toDateString()), [])
+  // As Definições e a Memória ocupam a janela toda; a seta volta ao sítio de onde se veio.
+  const full = view.kind === 'settings' || view.kind === 'memory'
+  const behind = useRef<View>({ kind: 'chat', id: null })
+  if (!full) behind.current = view
   const [running, setRunning] = useState<string[]>([])
   const [draft, setDraft] = useState<Draft>(initialDraft)
   const [error, setError] = useState('')
@@ -101,6 +105,8 @@ export function App() {
       } else if (key === ',') {
         setView({ kind: 'settings' })
       } else if (key === 'k') {
+        // A pesquisa está na barra lateral, que não aparece em ecrã inteiro.
+        setView((v) => (v.kind === 'settings' || v.kind === 'memory' ? behind.current : v))
         setSidebar(true)
         setTimeout(() => document.getElementById('search')?.focus())
       } else return
@@ -139,7 +145,7 @@ export function App() {
   const editing = view.kind === 'project' ? state.projects.find((p) => p.id === view.id) : undefined
 
   return (
-    <div className={sidebar ? 'app' : 'app collapsed'}>
+    <div className={full ? 'app full' : sidebar ? 'app' : 'app collapsed'}>
       <Sidebar
         state={state}
         view={view}
@@ -260,9 +266,15 @@ export function App() {
         <VoiceBar voice={voice} />
       </main>
       {/* Fica depois das zonas de arrastar a janela, senão elas engolem o clique. */}
-      <button className="ghost menu-toggle" onClick={() => setSidebar(!sidebar)} aria-label="Barra lateral" title="Ctrl+B">
-        <Icon name="sidebar" />
-      </button>
+      {full ? (
+        <button className="ghost menu-toggle" onClick={() => go(behind.current)} aria-label="Voltar" title="Voltar">
+          <Icon name="back" />
+        </button>
+      ) : (
+        <button className="ghost menu-toggle" onClick={() => setSidebar(!sidebar)} aria-label="Barra lateral" title="Ctrl+B">
+          <Icon name="sidebar" />
+        </button>
+      )}
     </div>
   )
 }
