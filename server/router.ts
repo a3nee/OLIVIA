@@ -8,12 +8,12 @@ export interface Choice {
   effort: Effort | null
 }
 
-const INSTRUCTIONS = `És o encaminhador de um assistente. Não respondas ao pedido: escolhe só qual o modelo e o nível de esforço indicados para o responder.
-- Só cumprimentos, conversa de circunstância e respostas óbvias de uma linha: modelo pequeno e rápido, "low".
-- Tudo o resto que seja normal (perguntas de factos, explicações, conselhos, escrita, tradução, código simples): modelo intermédio, "medium".
-- Código complexo, depuração, arquitetura, análise longa ou decisões importantes: modelo forte, "high" ou "xhigh".
-- "max" só se o utilizador pedir o máximo de qualidade.
-- Na dúvida entre dois, escolhe o mais forte.
+const INSTRUCTIONS = `És o encaminhador de um assistente. Não respondas ao pedido: escolhe só qual o modelo e o nível de esforço indicados para o responder. Cada modelo tem o seu custo indicado; escolhe o mais barato que faça o trabalho bem.
+- Cumprimentos, factos simples, tradução ou reformulação curta, ações do dia a dia (lembretes, abrir uma app): custo "barato", "low".
+- Explicações, conselhos, escrita, código simples, um projeto pequeno (uma página, um script): custo "médio", "medium".
+- Código complexo, depuração, arquitetura, um projeto com várias partes, análise longa ou decisões importantes: custo "caro", "high".
+- Custo "muito caro" só para o que for mesmo difícil, ou se a pessoa pedir o melhor. "xhigh" e "max" só nesses casos.
+- Se não houver modelo do custo certo, usa o mais próximo.
 - Se precisar de informação atual ou de ficheiros, escolhe um modelo marcado com "pesquisa na web".
 Responde apenas com JSON: {"model":"<id>","effort":"<low|medium|high|xhigh|max>"}`
 
@@ -31,6 +31,18 @@ export function parseChoice(text: string, candidates: Choice[]): Choice | null {
     return null
   }
 }
+
+/** Quanto custa usar o modelo, pelo nome. */
+export function costOf(model: string): 'barato' | 'médio' | 'caro' | 'muito caro' {
+  if (/fable|astra/i.test(model)) return 'muito caro'
+  if (/opus|\bsol\b|-sol|ultra/i.test(model)) return /:free$/.test(model) ? 'barato' : 'caro'
+  if (/haiku|luna|mini|flash|nano|:free$/i.test(model)) return 'barato'
+  return 'médio'
+}
+
+/** Mensagens que não merecem o tempo (nem o custo) de perguntar a alguém quem responde. */
+export const isSmallTalk = (text: string) =>
+  text.length < 60 && /^\W*(ol[aá]|oi|bom dia|boa tarde|boa noite|hey|hi|hello|obrigad[oa]|valeu|ok|okay|fixe|top|perfeito|at[eé] (j[aá]|logo)|tudo bem)(\W+(olivia|tudo bem|muito))*\W*$/i.test(text)
 
 /** Modelos de outras tarefas (vetores, filtros, detetores...), que não conversam. */
 const NOT_CHAT = /embed|rerank|retriev|detector|guard|safety|reward|ocr|parse|transcri|whisper|\btts\b|\basr\b/i
@@ -67,9 +79,10 @@ export async function route(
     candidates.find((c) => /haiku/i.test(c.model.model)) ??
     candidates.find((c) => /luna|mini|flash|nano/i.test(c.model.model))
   if (candidates.length === 1 || !router) return fallback
+  if (isSmallTalk(turns.at(-1)?.content ?? '')) return { ...router, effort: clamp(router.model, 'low') }
 
   const list = candidates
-    .map((c) => `- ${c.model.id} (${c.model.label})${c.provider.kind === 'openai' ? '' : ', pesquisa na web'}`)
+    .map((c) => `- ${c.model.id} (${c.model.label}), custo ${costOf(c.model.model)}${c.provider.kind === 'openai' ? '' : ', pesquisa na web'}`)
     .join('\n')
   const recent = turns
     .slice(-4)

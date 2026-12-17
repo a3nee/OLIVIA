@@ -161,6 +161,7 @@ export function App() {
             onDraft={setDraft}
             onCreated={(id) => setView({ kind: 'chat', id })}
             onConversation={upsert}
+            onProject={(project) => setState((s) => s && { ...s, projects: [...s.projects.filter((p) => p.id !== project.id), project] })}
             onSettings={() => go({ kind: 'settings' })}
             onError={setError}
           />

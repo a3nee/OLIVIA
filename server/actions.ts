@@ -246,11 +246,13 @@ export const pluginOn = (plugin: string) => !getSettings().assistant.disabledPlu
 const allowed = (name: string, source: Source) =>
   source !== 'watch' && (source !== 'phone' || name.startsWith('lembrete.')) && pluginOn(PLUGINS[name.split('.')[0]]) && (ACTIONS[name].available?.() ?? true)
 
-export function actionsNote(source: Source): string {
+export function actionsNote(source: Source, canBuild = false): string {
   if (source === 'watch') return ''
   const list = Object.entries(ACTIONS)
     .filter(([name]) => allowed(name, source))
     .map(([name, a]) => `- ${name}${a.read ? ' (leitura)' : ''}: ${a.help}`)
+  // Esta é executada pelo chat.ts, porque muda o modelo e a pasta a meio da resposta.
+  if (canBuild) list.push('- projeto.criar: {"nome":"Loja de ténis"} — quando a pessoa pede para fazeres um projeto novo (site, app, jogo, programa). Escreve só uma frase e o bloco, sem código: a app cria a pasta e põe-te a fazer os ficheiros lá dentro')
   const missing = [
     !google.connected() && 'Gmail, Calendar e Drive (liga-se a conta Google em Definições → Contas)',
     !(getKey('github') && getKey('notion')) && 'GitHub e Notion (ligam-se na página Plugins)',

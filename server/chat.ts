@@ -6,6 +6,7 @@ import { AUTO, type Attachment, type Conversation, type Effort, type Message, ty
 import { DATA_DIR, getSettings } from './config.ts'
 import { conversations, messages, projects } from './db.ts'
 import { actionsNote, extractActions, runAction, type Source } from './actions.ts'
+import { BUILD_NOTE, createProject, freeFolder } from './build.ts'
 import { extractMemories, loadMemory, MEMORY_INSTRUCTION, saveFacts } from './memory.ts'
 import { runClaude } from './providers/claude.ts'
 import { runCodex } from './providers/codex.ts'
@@ -13,7 +14,7 @@ import { runOpenAI } from './providers/openai.ts'
 import { accessNote, STYLE, VOICE_STYLE } from './prompt.ts'
 import { ensurePxpipe } from './pxpipe.ts'
 import type { Run, Turn } from './providers/types.ts'
-import { candidatesFor, forVoice, route, type Choice } from './router.ts'
+import { candidatesFor, costOf, forVoice, route, type Choice } from './router.ts'
 
 const RUNNERS: Record<string, Run> = { 'claude-cli': runClaude, 'codex-cli': runCodex, openai: runOpenAI }
 
@@ -117,7 +118,7 @@ export async function send(
   }
   if (busy.has(conversation.id)) throw new Error('Esta conversa ainda está a gerar uma resposta.')
 
-  const project = conversation.projectId ? projects.get(conversation.projectId) : undefined
+  let project = conversation.projectId ? projects.get(conversation.projectId) : undefined
   // Com acesso ao computador trabalha na pasta do projeto ou, sem projeto, na pasta pessoal.
   const folder = project?.workdir && existsSync(project.workdir) && statSync(project.workdir).isDirectory() ? project.workdir : ''
 
@@ -153,10 +154,12 @@ export async function send(
       // Por voz a rapidez conta: sem o passo de escolha, vai direto a um modelo intermédio.
       const quick = auto && input.voice ? forVoice(candidates) : null
       if (auto) choice = quick ?? (await route(candidates, turns, RUNNERS, SANDBOX, signal))
-      const { model, provider } = choice!
-      const canAct = provider.kind !== 'openai'
+      let { model, provider } = choice!
+      let canAct = provider.kind !== 'openai'
       const mode = canAct ? conversation.mode : 'chat'
       const cwd = mode === 'chat' ? SANDBOX : folder || homedir()
+      // Criar um projeto precisa de alguém que o autorize e de um modelo que mexa em ficheiros.
+      let canBuild = source === 'app' && conversation.mode === 'chat' && candidatesFor(settings, true).length > 0
       if (auto) effort = quick ? (model.efforts.includes('low') ? 'low' : choice!.effort) : choice!.effort
       else if (model.efforts.includes(conversation.effort)) effort = conversation.effort
       else effort = model.efforts.at(-1) ?? null
@@ -168,16 +171,23 @@ export async function send(
       const useMemory = conversation.useMemory && provider.allowMemory && Boolean(settings.vaultPath)
       autoMemory = useMemory && settings.autoMemory
       const memory = useMemory ? await loadMemory(settings, project) : ''
-      // Nos modos de ficheiros o texto tem de chegar exato, por isso vai direto.
-      let proxy: string | undefined
-      if (settings.pxpipe.enabled && mode === 'chat' && provider.kind !== 'openai') {
-        proxy = (await ensurePxpipe(settings.pxpipe)) ?? undefined
-        if (!proxy) {
+      /**
+       * Na conversa passa tudo pelo PxPipe. A trabalhar em ficheiros, só os modelos
+       * do Claude que leem bem o contexto em imagem; os outros recebem texto exato.
+       */
+      const proxyFor = async (c: Choice, working: boolean) => {
+        if (!settings.pxpipe.enabled || c.provider.kind === 'openai') return undefined
+        if (working && !(c.provider.kind === 'claude-cli' && /opus|fable/i.test(c.model.model))) return undefined
+        const found = (await ensurePxpipe(settings.pxpipe)) ?? undefined
+        if (!found) {
           const warning = 'PxPipe indisponível: enviado sem compressão'
           activity.push(warning)
           emit({ type: 'activity', text: warning })
         }
+        return found
       }
+      const proxy = await proxyFor(choice!, mode !== 'chat')
+      const engine = () => `${model.label} (identificador "${model.model}", fornecedor ${provider.name})`
       // Sem ninguém à frente do ecrã, o que precisa de autorização fica por fazer.
       const approve = source === 'app' ? askPermission(emit, signal) : async () => false
       const request = {
@@ -186,7 +196,7 @@ export async function send(
         provider,
         model: model.model,
         effort,
-        system: systemPrompt(project, settings.userInstructions, memory, autoMemory, `${model.label} (identificador "${model.model}", fornecedor ${provider.name})`, accessNote(mode, canAct, cwd, homedir()), actionsNote(source), input.voice),
+        system: systemPrompt(project, settings.userInstructions, memory, autoMemory, engine(), accessNote(mode, canAct, cwd, homedir(), canBuild), actionsNote(source, canBuild), input.voice),
         turns,
         mode,
         // Por voz não há botão para ligar a pesquisa: fica disponível e o modelo usa-a se for preciso.
@@ -201,18 +211,82 @@ export async function send(
         text += more
         emit({ type: 'delta', text: more })
       }
+      const failed = new Set<string>()
       for (let round = 0; ; round++) {
         let part = ''
-        for await (const chunk of RUNNERS[provider.kind](request)) {
-          if (chunk.type === 'delta') {
-            if (!part && text) say('\n\n')
-            part += chunk.text
-            text += chunk.text
-          } else activity.push(chunk.text)
-          emit(chunk)
+        let acted = false
+        try {
+          for await (const chunk of RUNNERS[provider.kind](request)) {
+            if (chunk.type === 'delta') {
+              if (!part && text) say('\n\n')
+              part += chunk.text
+              text += chunk.text
+            } else {
+              acted = true
+              activity.push(chunk.text)
+            }
+            emit(chunk)
+          }
+        } catch (e) {
+          // No Auto, um modelo que falha antes de fazer seja o que for cede o lugar a outro.
+          if (!auto || part || acted || signal.aborted || failed.size >= 2) throw e
+          failed.add(model.id)
+          const rest = candidatesFor(settings, request.mode !== 'chat').filter(
+            (c) => !failed.has(c.model.id) && c.provider.kind !== 'openai' && !/haiku/i.test(c.model.model),
+          )
+          const next = rest.find((c) => c.provider.id !== provider.id && costOf(c.model.model) !== 'muito caro') ?? rest[0]
+          if (!next) throw e
+          const note = `${model.label} falhou (${(e as Error).message.slice(0, 120)}). A tentar com ${next.model.label}`
+          activity.push(note)
+          emit({ type: 'activity', text: note })
+          ;({ model, provider } = next)
+          effort = next.effort
+          modelLabel = `Auto · ${model.label}`
+          emit({ type: 'route', label: modelLabel })
+          Object.assign(request, { provider, model: model.model, effort, proxy: await proxyFor(next, request.mode !== 'chat') })
+          round--
+          continue
+        }
+        const calls = extractActions(part).calls
+        const wanted = canBuild && !tainted ? calls.find((c) => c?.acao === 'projeto.criar') : undefined
+        if (wanted) {
+          canBuild = false
+          const name = typeof wanted.nome === 'string' && wanted.nome.trim() ? wanted.nome.trim() : 'Novo projeto'
+          const path = freeFolder(name)
+          if (!(await approve('projeto.criar', `${name}\n${path}`))) {
+            say('\n\nNão criei o projeto. Se quiseres, pede outra vez.')
+            break
+          }
+          project = await createProject(name, path)
+          Object.assign(conversation, { projectId: project.id, mode: 'auto' })
+          conversations.save(conversation)
+          emit({ type: 'project', project })
+          // Quem faz o projeto tem de saber mexer em ficheiros, e não pode ser o mais pequeno.
+          const builders = candidatesFor(settings, true).filter((c) => !/haiku/i.test(c.model.model))
+          if (!builders.length) throw new Error('Nenhum dos modelos ativos consegue criar ficheiros. Ativa o Claude ou o ChatGPT.')
+          let builder: Choice = choice!
+          if (auto) builder = await route(builders, turns, RUNNERS, SANDBOX, signal)
+          else if (provider.kind === 'openai') builder = builders.find((c) => /sonnet|terra/i.test(c.model.model)) ?? builders[0]
+          ;({ model, provider } = builder)
+          canAct = true
+          if (auto || builder !== choice) {
+            effort = builder.effort
+            modelLabel = auto ? `Auto · ${model.label}` : model.label
+            emit({ type: 'route', label: modelLabel })
+          }
+          Object.assign(request, {
+            provider,
+            model: model.model,
+            effort,
+            mode: 'auto',
+            cwd: path,
+            proxy: await proxyFor(builder, true),
+            system: `${systemPrompt(project, settings.userInstructions, memory, autoMemory, engine(), accessNote('auto', true, path, homedir()), '', false)}\n\n${BUILD_NOTE}`,
+          })
+          continue
         }
         const results = []
-        for (const call of extractActions(part).calls.slice(0, 8)) {
+        for (const call of calls.slice(0, 8)) {
           const done = await runAction(call, source, tainted, approve)
           tainted ||= done.untrusted
           results.push(done)
@@ -222,7 +296,7 @@ export async function send(
           if (done.show) say(`\n\n${done.show}`)
           if (!done.ok && !done.read) say(`\n\nNão consegui: ${done.text}`)
         }
-        if (!results.some((r) => r.read) || round >= 3 || signal.aborted) break
+        if (!results.some((r) => r.read) || round >= 4 || signal.aborted) break
         // O modelo lê o que pediu e responde.
         const answer = results
           .map((r) => (r.guide && r.ok ? r.text : `<resultado acao="${r.name}">\n${r.text}\n</resultado>`))

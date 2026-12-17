@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AUTO, EFFORT_LABELS, type AppState, type Attachment, type Conversation, type Message } from '../../shared/types.ts'
+import { AUTO, EFFORT_LABELS, type AppState, type Attachment, type Conversation, type Message, type Project } from '../../shared/types.ts'
 import { MEDIA_MODEL } from '../../shared/models.ts'
 import { api, stream } from '../api.ts'
 import type { Draft } from '../App.tsx'
@@ -27,6 +27,7 @@ interface Props {
   onDraft: (d: Draft) => void
   onCreated: (id: string) => void
   onConversation: (c: Conversation) => void
+  onProject: (p: Project) => void
   onSettings: () => void
   onError: (message: string) => void
 }
@@ -155,6 +156,7 @@ export function Chat(props: Props) {
           }
         }
         if (event.type === 'route') entry.route = event.label
+        if (event.type === 'project') props.onProject(event.project)
         if (event.type === 'user') {
           if (current.current === id) setMessages((list) => [...list.filter((m) => m.id !== event.message.id), event.message])
         }
@@ -238,6 +240,11 @@ export function Chat(props: Props) {
         {project && <span className="chip">{project.name}</span>}
         <span className="spacer" />
         {notice && <small className="notice">{notice}</small>}
+        {project?.workdir && (
+          <button className="ghost folder" onClick={() => api(`projects/${project.id}/open`, 'POST').catch((e) => props.onError(e.message))} title={project.workdir}>
+            <Icon name="folder" /> Abrir pasta
+          </button>
+        )}
         {conversation && messages.length > 0 && state.settings.vaultPath && (
           <button className="ghost" onClick={exportToVault} title="Guardar conversa no Obsidian" aria-label="Guardar no Obsidian">
             <Icon name="save" />
@@ -256,10 +263,22 @@ export function Chat(props: Props) {
           <div className="empty">
             <img className="mark big" src="/logo.png" alt="" />
             <h1>{greeting}. Em que posso ajudar?</h1>
-            {!enabled.length && (
+            {!enabled.length ? (
               <button className="primary" onClick={props.onSettings}>
                 Ativar um modelo
               </button>
+            ) : (
+              <div className="ideas">
+                {IDEAS.map((idea) => (
+                  <button key={idea.title} onClick={() => window.dispatchEvent(new CustomEvent('olivia:prefill', { detail: idea.text }))}>
+                    <Icon name={idea.icon} />
+                    <span>
+                      <b>{idea.title}</b>
+                      <small>{idea.hint}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         )}
@@ -362,19 +381,35 @@ export function Chat(props: Props) {
         {live && (
           <article className="assistant">
             <Who label={live.route ?? ''} effort={null} />
-            <Activity list={live.activity} />
+            <Steps list={live.activity} />
             <Markdown text={hideMemoryTags(live.text).replace(/```acao[\s\S]*?(```|$)/g, '')} />
             {live.permissions.map((p) => (
               <div key={p.id} className="card permission" role="alertdialog" aria-label="Pedido de autorização">
-                <strong>{TOOL_LABELS[p.tool] ?? `Usar ${p.tool}`}?</strong>
-                <pre>{p.detail}</pre>
-                <div className="row">
-                  <button className="primary" onClick={() => decide(live, p.id, true)}>
-                    Permitir
-                  </button>
-                  <button onClick={() => decide(live, p.id, true, true)}>Permitir tudo nesta resposta</button>
-                  <button onClick={() => decide(live, p.id, false)}>Recusar</button>
-                </div>
+                {p.tool === 'projeto.criar' ? (
+                  <>
+                    <strong>Criar o projeto «{p.detail.split('\n')[0]}»?</strong>
+                    <small>A OLIVIA cria esta pasta e faz os ficheiros lá dentro. Só te volta a perguntar pelo que for arriscado.</small>
+                    <pre>{p.detail.split('\n')[1]}</pre>
+                    <div className="row">
+                      <button className="primary" onClick={() => decide(live, p.id, true)}>
+                        Criar projeto
+                      </button>
+                      <button onClick={() => decide(live, p.id, false)}>Agora não</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <strong>{TOOL_LABELS[p.tool] ?? `Usar ${p.tool}`}?</strong>
+                    <pre>{p.detail}</pre>
+                    <div className="row">
+                      <button className="primary" onClick={() => decide(live, p.id, true)}>
+                        Permitir
+                      </button>
+                      <button onClick={() => decide(live, p.id, true, true)}>Permitir tudo nesta resposta</button>
+                      <button onClick={() => decide(live, p.id, false)}>Recusar</button>
+                    </div>
+                  </>
+                )}
               </div>
             ))}
             <span className="typing" aria-label="A responder" />
@@ -399,16 +434,61 @@ export function Chat(props: Props) {
   )
 }
 
+const IDEAS = [
+  { icon: 'folder', title: 'Criar um projeto', hint: 'Um site, uma app ou um jogo, numa pasta', text: 'Faz-me um projeto: ' },
+  { icon: 'edit', title: 'Gerar uma imagem', hint: 'A partir de uma descrição', text: 'Gera uma imagem: ' },
+  { icon: 'globe', title: 'Pesquisar', hint: 'Procurar na web e resumir', text: 'Pesquisa na web e resume: ' },
+  { icon: 'brain', title: 'Pensar comigo', hint: 'Planos, ideias, decisões', text: 'Ajuda-me a planear ' },
+] as const
+
+const STEP_LABELS: [RegExp, string][] = [
+  [/^Write (.*)/, 'A criar'],
+  [/^Edit (.*)/, 'A alterar'],
+  [/^Alterou (.*)/, 'Alterou'],
+  [/^Read (.*)/, 'A ler'],
+  [/^(?:Bash|PowerShell|Comando) (.*)/, 'A executar'],
+  [/^(?:Glob|Grep) (.*)/, 'A procurar'],
+  [/^(?:WebSearch|Pesquisa) (.*)/, 'A pesquisar'],
+  [/^WebFetch (.*)/, 'A abrir'],
+]
+
+/** "Write C:\...\index.html" diz pouco: mostra-se "A criar index.html". */
+function step(raw: string) {
+  for (const [pattern, label] of STEP_LABELS) {
+    const found = pattern.exec(raw)?.[1]
+    if (found === undefined) continue
+    const short = /^(A criar|A alterar|Alterou|A ler)$/.test(label) ? found.split(/[\\/]/).pop() : found.slice(0, 90)
+    return `${label} ${short}`
+  }
+  return raw
+}
+
+/** Enquanto trabalha, os últimos passos ficam à vista. */
+function Steps({ list }: { list: string[] }) {
+  if (!list.length) return null
+  const shown = list.slice(-6)
+  return (
+    <ul className="steps" aria-live="polite">
+      {list.length > shown.length && <li className="more">mais {list.length - shown.length} passos antes</li>}
+      {shown.map((a, i) => (
+        <li key={list.length - shown.length + i} className={i === shown.length - 1 ? 'now' : ''}>
+          {step(a)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Activity({ list }: { list: string[] }) {
   if (!list.length) return null
   return (
     <details className="activity">
       <summary>
-        {list.length} {list.length === 1 ? 'ação' : 'ações'} · {list.at(-1)}
+        {list.length} {list.length === 1 ? 'ação' : 'ações'} · {step(list.at(-1)!)}
       </summary>
       <ul>
         {list.map((a, i) => (
-          <li key={i}>{a}</li>
+          <li key={i} title={a}>{step(a)}</li>
         ))}
       </ul>
     </details>

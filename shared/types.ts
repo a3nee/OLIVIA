@@ -158,6 +158,21 @@ export interface Notice {
   text: string
 }
 
+export interface UsageWindow {
+  label: string
+  /** O limite semanal de todos os modelos: é o que a rodinha mostra. */
+  weekly: boolean
+  percent: number
+  resetsAt: number | null
+}
+
+export interface ProviderUsage {
+  id: string
+  name: string
+  windows: UsageWindow[]
+  error: string
+}
+
 export interface AssistantState {
   reminders: Reminder[]
   routines: Routine[]
@@ -221,6 +236,7 @@ export type StreamEvent =
   | { type: 'user'; message: Message }
   | { type: 'delta'; text: string }
   | { type: 'route'; label: string }
+  | { type: 'project'; project: Project }
   | { type: 'activity'; text: string }
   | { type: 'permission'; id: string; tool: string; detail: string }
   | { type: 'done'; message: Message; conversation: Conversation }
