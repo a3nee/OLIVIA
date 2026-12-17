@@ -376,3 +376,18 @@ html.quick, html.quick body, html.quick #root { background: transparent; height:
 :root[data-theme='light'] .generating { background: #ececec; box-shadow: none; }
 @keyframes generating-in { from { opacity: 0; transform: scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .generating { animation: none; } }
+
+/* Ditado: as palavras ganham foco à medida que são ditas; as que ainda podem mudar ficam a meio tom. */
+.transcript { min-height: 36px; max-height: 260px; overflow-y: auto; padding: 0 8px 14px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
+.transcript .word { display: inline-block; max-width: 100%; transition: opacity .35s ease; animation: word-in .5s cubic-bezier(.2, .7, .2, 1) backwards; }
+.transcript .word.open { opacity: .42; }
+.transcript .placeholder { color: var(--faint); }
+.composer textarea[hidden] { display: none; }
+@keyframes word-in { from { opacity: 0; filter: blur(6px); transform: translateY(5px); } }
+.voice { display: flex; align-items: center; gap: 10px; }
+.wave { display: inline-flex; align-items: center; gap: 10px; }
+.wave .bars { display: flex; align-items: center; gap: 2px; height: 22px; }
+.wave .bars i { width: 3px; height: 100%; border-radius: 99px; background: currentColor; transform: scaleY(.14); }
+.wave time { min-width: 30px; font-variant-numeric: tabular-nums; }
+.composer .wave { color: var(--strong); }
+@media (prefers-reduced-motion: reduce) { .transcript .word { animation: none; } }

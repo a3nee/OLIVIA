@@ -29,9 +29,19 @@ export function onModelProgress(listener: (percent: number | null) => void) {
   return () => void listeners.delete(listener)
 }
 
+/** Quem fala baixo ou longe do microfone chega ao Whisper com o volume de quem fala bem. */
+function normalize(audio: Float32Array) {
+  let peak = 0
+  for (const v of audio) peak = Math.max(peak, Math.abs(v))
+  if (!peak || peak >= 0.5) return
+  const gain = Math.min(40, 0.9 / peak)
+  for (let i = 0; i < audio.length; i++) audio[i] *= gain
+}
+
 /** Sem áudio só carrega o modelo. O áudio é transferido e deixa de poder ser usado. */
 export function transcribe(audio?: Float32Array): Promise<string> {
   const id = ++nextId
+  if (audio) normalize(audio)
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject })
     getWorker().postMessage({ id, audio }, audio ? [audio.buffer] : [])

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AUTO, EFFORT_LABELS, worksOnFiles, type AppState, type Attachment, type Effort, type Mode, type Model } from '../../shared/types.ts'
 import type { Draft } from '../App.tsx'
 import { useDictation } from '../dictation.ts'
+import { Transcript, Wave } from './Dictating.tsx'
 import { Dropdown, type Option } from './Dropdown.tsx'
 import { Icon } from './Icon.tsx'
 
@@ -79,12 +80,6 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
   ]
 
   useEffect(() => {
-    const el = area.current!
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 260)}px`
-  }, [text])
-
-  useEffect(() => {
     if (!busy) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onStop()
     window.addEventListener('keydown', onKey)
@@ -103,7 +98,9 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
 
   // O que já estava escrito quando o ditado começou; o que se diz entra a seguir.
   const before = useRef('')
-  const voice = useDictation((said) => {
+  const [heard, setHeard] = useState({ text: '', settled: 0 })
+  const voice = useDictation((said, settled) => {
+    setHeard({ text: said, settled })
     const base = before.current
     setText(!said ? base : base.trim() ? `${base.trimEnd()} ${said}` : said)
     requestAnimationFrame(() => area.current?.scrollTo({ top: area.current.scrollHeight }))
@@ -111,9 +108,20 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
   const dictating = voice.state !== 'idle'
   const dictate = () => {
     before.current = text
+    setHeard({ text: '', settled: 0 })
     area.current?.focus()
     void voice.start()
   }
+  useEffect(() => {
+    const el = area.current!
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 260)}px`
+  }, [text, voice.state])
+
+  // Acabado o ditado, a caixa volta pronta para corrigir ou enviar.
+  useEffect(() => {
+    if (voice.state === 'idle') area.current?.focus()
+  }, [voice.state])
   useEffect(() => {
     if (voice.state !== 'recording') return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && voice.stop(true)
@@ -197,8 +205,10 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
           ))}
         </div>
       )}
+      {dictating && <Transcript before={before.current} said={heard.text} settled={heard.settled} />}
       <textarea
         ref={area}
+        hidden={dictating}
         autoFocus
         placeholder="Escreve uma mensagem…"
         value={text}
@@ -234,11 +244,14 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
       />
       {voice.state !== 'idle' && (
         <div className="voice" role="status">
-          {voice.percent !== null
-            ? `A descarregar o modelo de voz (só da primeira vez, cerca de 600 MB)… ${voice.percent}%`
-            : voice.state === 'recording'
-              ? 'A ouvir… clica no quadrado para acabar, Esc para cancelar.'
-              : 'A acabar de transcrever…'}
+          {voice.state === 'recording' && <Wave level={voice.level} />}
+          <span>
+            {voice.percent !== null
+              ? `A descarregar o modelo de voz (só da primeira vez, cerca de 600 MB)… ${voice.percent}%`
+              : voice.state === 'recording'
+                ? 'Esc para cancelar'
+                : 'A rever o que disseste…'}
+          </span>
         </div>
       )}
       <div className="toolbar">

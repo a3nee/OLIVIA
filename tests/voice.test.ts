@@ -1,4 +1,4 @@
-import { createLive, findCut } from '../src/live.ts'
+import { agreement, clean, createLive, findCut, voiced } from '../src/live.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { tmpdir } from 'node:os'
@@ -163,7 +163,7 @@ test('o ditado fecha o texto nas pausas e não corta a meio da fala', () => {
   assert.ok(long > sound(19, 0).length && long < sound(25, 0).length, String(long))
 })
 
-test('o ditado mostra texto antes de a pessoa acabar e junta os pedaços no fim', async () => {
+test('o ditado mostra texto antes de a pessoa acabar e fica com a versão final', async () => {
   const shown: string[] = []
   let calls = 0
   const live = createLive(async () => `t${++calls}`, (text) => shown.push(text))
@@ -175,7 +175,7 @@ test('o ditado mostra texto antes de a pessoa acabar e junta os pedaços no fim'
   await settle()
   live.finish()
   const { text } = await live.done
-  assert.ok(text.split(' ').length >= 2, text)
+  assert.equal(text, `t${calls}`)
   assert.equal(shown.at(-1), text)
 })
 
@@ -196,4 +196,38 @@ test('o ditado cancelado não escreve mais nada e o silêncio não vai ao Whispe
   release('tarde demais')
   await live.done
   assert.deepEqual(shown, [])
+})
+
+test('uma palavra só fica fechada quando duas tentativas seguidas concordam', () => {
+  assert.equal(agreement([], ['Olá']), 0)
+  assert.equal(agreement(['Olá,', 'tenho', 'uma'], ['olá', 'tenho', 'um', 'jantar']), 2)
+  assert.equal(agreement(['amanhã'], ['amanhã', 'cedo']), 1)
+})
+
+test('as frases que o Whisper inventa no ruído não entram no texto', () => {
+  assert.equal(clean('Legendas pela comunidade Amara.org'), '')
+  assert.equal(clean(' Obrigado por assistir! '), '')
+  assert.equal(clean('[Música]'), '')
+  assert.equal(clean('...'), '')
+  assert.equal(clean('Obrigado por teres vindo ontem.'), 'Obrigado por teres vindo ontem.')
+  assert.equal(clean('Põe música calma.'), 'Põe música calma.')
+})
+
+test('fala baixa conta como fala; um zumbido baixo e o silêncio não', () => {
+  assert.ok(voiced([...sound(1, 0.001), ...sound(2, 0.008), ...sound(1, 0.001)]))
+  assert.ok(!voiced(sound(4, 0.008)))
+  assert.ok(!voiced(sound(4, 0.001)))
+})
+
+test('ao parar, o texto final vem da gravação inteira e não dos pedaços', async () => {
+  const lengths: number[] = []
+  const live = createLive(async (audio) => (lengths.push(audio.length), `t${lengths.length}`), () => {})
+  const frames = [...sound(4, 0.2), ...sound(0.8, 0), ...sound(3, 0.2)]
+  for (const f of frames) live.push(f)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.ok(lengths.length > 0)
+  live.finish()
+  const { text } = await live.done
+  assert.equal(lengths.at(-1), frames.length * 512)
+  assert.equal(text, `t${lengths.length}`)
 })

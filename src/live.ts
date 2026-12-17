@@ -1,6 +1,7 @@
 /**
  * Transcreve enquanto a pessoa fala: o que ainda está em aberto é reescrito de cada vez,
- * e a cada pausa o texto até lá fica fechado e não se volta a transcrever.
+ * e a cada pausa o texto até lá fica fechado. Esse texto é para ir vendo: no fim a gravação
+ * é transcrita inteira, porque uma hesitação a meio corta a frase e tira o contexto ao Whisper.
  */
 const RATE = 16_000
 /** Silêncio que chega para fechar um pedaço. */
@@ -18,7 +19,28 @@ const level = (frame: Float32Array) => {
   return Math.sqrt(sum / frame.length)
 }
 
-const voiced = (frames: Float32Array[]) => frames.some((f) => f.some((v) => Math.abs(v) > 0.02))
+/** Há aqui alguém a falar? Fala baixa conta: distingue-se de um zumbido porque sobe e desce. */
+export function voiced(frames: Float32Array[]) {
+  if (frames.some((f) => f.some((v) => Math.abs(v) > 0.02))) return true
+  if (!frames.some((f) => f.some((v) => Math.abs(v) > 0.003))) return false
+  const levels = frames.map(level).sort((a, b) => a - b)
+  return levels[Math.floor(levels.length * 0.95)] > 4 * levels[Math.floor(levels.length * 0.1)]
+}
+
+/** O que o Whisper escreve quando ouve ruído: vem das legendas com que foi treinado. */
+const INVENTED = /^(legendas? (pela|por|da)\b.*|.*amara\.org.*|(muito )?obrigad[oa] por (assistir|verem?|terem assistido).*|inscreva-se no canal.*|\W*(m[uú]sica|aplausos|sil[eê]ncio|risos)\W*|\W+)$/i
+
+export const clean = (text: string) => (INVENTED.test(text.trim()) ? '' : text.trim())
+
+const split = (text: string) => text.split(/\s+/).filter(Boolean)
+const bare = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+/** Quantas palavras, a contar do início, são as mesmas nas duas tentativas. */
+export function agreement(before: string[], now: string[]) {
+  let n = 0
+  while (n < before.length && n < now.length && bare(before[n]) === bare(now[n])) n++
+  return n
+}
 
 const join = (frames: Float32Array[]) => {
   const audio = new Float32Array(frames.reduce((n, f) => n + f.length, 0))
@@ -37,7 +59,7 @@ export function findCut(frames: Float32Array[]): number {
   if (frames.length < MIN_PIECE * perSecond) return 0
   const levels = frames.map(level)
   // Pausa é relativa a quem fala: com ruído de fundo, o silêncio nunca chega a zero.
-  const quiet = Math.max(0.006, 0.15 * levels.reduce((a, b) => Math.max(a, b), 0))
+  const quiet = Math.max(0.0008, 0.15 * levels.reduce((a, b) => Math.max(a, b), 0))
   const max = Math.floor(MAX_PIECE * perSecond)
   const need = Math.ceil(PAUSE * perSecond)
 
@@ -59,8 +81,13 @@ export function findCut(frames: Float32Array[]): number {
   return best
 }
 
-export function createLive(transcribe: (audio: Float32Array) => Promise<string>, onText: (text: string) => void) {
+/** `onText` recebe tudo o que se disse até agora e quantas palavras, do início, já não devem mudar. */
+export function createLive(
+  transcribe: (audio: Float32Array) => Promise<string>,
+  onText: (text: string, settled: number) => void,
+) {
   let frames: Float32Array[] = []
+  const all: Float32Array[] = []
   let fresh = 0
   let finishing = false
   let cancelled = false
@@ -68,33 +95,38 @@ export function createLive(transcribe: (audio: Float32Array) => Promise<string>,
   let wake = () => {}
   const closed: string[] = []
 
+  let guess: string[] = []
   const show = (open = '') => {
-    if (!cancelled) onText([...closed, open].filter(Boolean).join(' '))
+    const words = split(open)
+    // O fim de uma tentativa ainda pode mudar; o que se repetiu de uma para a outra, não.
+    const settled = split(closed.join(' ')).length + agreement(guess, words)
+    guess = words
+    if (!cancelled) onText([...closed, open].filter(Boolean).join(' '), settled)
   }
 
   const run = async () => {
     while (!cancelled) {
-      const cut = findCut(frames)
+      const cut = finishing ? 0 : findCut(frames)
       if (cut) {
         const piece = frames.slice(0, cut)
         frames = frames.slice(cut)
         if (!voiced(piece)) continue
         heard = true
-        const text = await transcribe(join(piece))
+        const text = clean(await transcribe(join(piece)))
         if (text) closed.push(text)
         show()
       } else if (finishing) {
-        if (voiced(frames)) {
+        if (voiced(all)) {
           heard = true
-          const text = await transcribe(join(frames))
-          if (text) closed.push(text)
+          const text = clean(await transcribe(join(all)))
+          if (text) closed.splice(0, closed.length, text)
           show()
         }
         break
       } else if (fresh >= FRESH * RATE && voiced(frames)) {
         fresh = 0
         heard = true
-        show(await transcribe(join(frames)))
+        show(clean(await transcribe(join(frames))))
       } else {
         await new Promise<void>((resolve) => (wake = resolve))
       }
@@ -110,6 +142,7 @@ export function createLive(transcribe: (audio: Float32Array) => Promise<string>,
     push(frame: Float32Array) {
       if (finishing || cancelled) return
       frames.push(frame)
+      all.push(frame)
       fresh += frame.length
       wake()
     },

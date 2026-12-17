@@ -4,16 +4,21 @@ import { onModelProgress, transcribe } from './transcribe.ts'
 
 export type DictationState = 'idle' | 'recording' | 'transcribing'
 
+/** Depois de carregar em parar ainda se ouve um instante, para não cortar a última palavra. */
+const TAIL = 300
+
 type Session = { live: ReturnType<typeof createLive>; release: () => void }
 
 /**
  * Ouve o microfone e vai entregando o texto enquanto a pessoa fala.
  * `onText` recebe de cada vez tudo o que foi dito até agora; ao cancelar, recebe ''.
  */
-export function useDictation(onText: (text: string) => void, onError: (message: string) => void) {
+export function useDictation(onText: (text: string, settled: number) => void, onError: (message: string) => void) {
   const [state, setState] = useState<DictationState>('idle')
   const [percent, setPercent] = useState<number | null>(null)
   const session = useRef<Session | null>(null)
+  /** Volume do microfone agora, de 0 a 1. Fora do estado: muda 30 vezes por segundo. */
+  const level = useRef(0)
   const starting = useRef(false)
   const callbacks = useRef({ onText, onError })
   callbacks.current = { onText, onError }
@@ -35,8 +40,13 @@ export function useDictation(onText: (text: string) => void, onError: (message: 
       context = new AudioContext({ sampleRate: 16_000 })
       await context.audioWorklet.addModule('/mic.js')
       const node = new AudioWorkletNode(context, 'mic', { numberOfOutputs: 0 })
-      const live = createLive(transcribe, (text) => callbacks.current.onText(text))
-      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => live.push(data)
+      const live = createLive(transcribe, (text, settled) => callbacks.current.onText(text, settled))
+      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+        let sum = 0
+        for (const v of data) sum += v * v
+        level.current = Math.min(1, Math.sqrt(sum / data.length) * 6)
+        live.push(data)
+      }
       context.createMediaStreamSource(stream).connect(node)
       const current: Session = { live, release }
       session.current = current
@@ -71,20 +81,23 @@ export function useDictation(onText: (text: string) => void, onError: (message: 
   const stop = (cancel = false) => {
     const current = session.current
     if (!current) return
-    current.release()
     if (cancel) {
+      current.release()
       session.current = null
       current.live.cancel()
-      callbacks.current.onText('')
+      callbacks.current.onText('', 0)
       setState('idle')
     } else {
       setState('transcribing')
-      current.live.finish()
+      setTimeout(() => {
+        current.release()
+        current.live.finish()
+      }, TAIL)
     }
   }
 
   // Ao sair do ecrã o microfone não pode ficar ligado.
   useEffect(() => () => stop(true), [])
 
-  return { state, percent, start, stop }
+  return { state, percent, level, start, stop }
 }
