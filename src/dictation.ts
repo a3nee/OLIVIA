@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { createLive } from './live.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
+import { translateToEnglish } from './translate.ts'
 
 export type DictationState = 'idle' | 'recording' | 'transcribing'
 
 /** Depois de carregar em parar ainda se ouve um instante, para não cortar a última palavra. */
 const TAIL = 300
 
-type Session = { live: ReturnType<typeof createLive>; release: () => void }
+type Session = { live: ReturnType<typeof createLive>; release: () => void; english: boolean }
 
 /**
  * Ouve o microfone e vai entregando o texto enquanto a pessoa fala.
@@ -25,7 +26,7 @@ export function useDictation(onText: (text: string, settled: number) => void, on
 
   useEffect(() => onModelProgress(setPercent), [])
 
-  const start = async () => {
+  const start = async (english = false) => {
     if (starting.current || session.current) return
     starting.current = true
     let stream: MediaStream | undefined
@@ -48,12 +49,21 @@ export function useDictation(onText: (text: string, settled: number) => void, on
         live.push(data)
       }
       context.createMediaStreamSource(stream).connect(node)
-      const current: Session = { live, release }
+      const current: Session = { live, release, english }
       session.current = current
       setState('recording')
       live.done
         .then(
-          ({ text, heard }) => {
+          async ({ text, heard }) => {
+            if (session.current === current && text && current.english) {
+              try {
+                callbacks.current.onText(await translateToEnglish(text), Infinity)
+              } catch (e) {
+                // O que se disse em português fica na caixa.
+                callbacks.current.onError(`Não consegui traduzir: ${(e as Error).message}`)
+              }
+              return
+            }
             if (session.current !== current || text) return
             // Em silêncio o Whisper inventa frases: esse som nem lhe chega.
             callbacks.current.onError(heard ? 'Não percebi nada. Tenta outra vez.' : 'Não ouvi nada. Confirma o microfone.')

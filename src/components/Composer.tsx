@@ -69,7 +69,7 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
   const project = state.projects.find((p) => p.id === settings.projectId)
   const canUseFiles = auto || !provider || worksOnFiles(provider.kind)
   const memoryAllowed = auto || Boolean(provider?.allowMemory)
-  const memoryOn = settings.useMemory && memoryAllowed
+  const memoryOn = settings.useMemory && !settings.private && memoryAllowed
   const effort = model?.efforts.includes(settings.effort) ? settings.effort : model?.efforts.at(-1)
 
   const modelOptions: Option[] = [
@@ -106,11 +106,13 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
     requestAnimationFrame(() => area.current?.scrollTo({ top: area.current.scrollHeight }))
   }, onError)
   const dictating = voice.state !== 'idle'
+  const [english, setEnglish] = useState(() => localStorage.getItem('dictate-english') === 'on')
+  useEffect(() => localStorage.setItem('dictate-english', english ? 'on' : 'off'), [english])
   const dictate = () => {
     before.current = text
     setHeard({ text: '', settled: 0 })
     area.current?.focus()
-    void voice.start()
+    void voice.start(english)
   }
   useEffect(() => {
     const el = area.current!
@@ -250,7 +252,9 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
               ? `A descarregar o modelo de voz (só da primeira vez, cerca de 600 MB)… ${voice.percent}%`
               : voice.state === 'recording'
                 ? 'Esc para cancelar'
-                : 'A rever o que disseste…'}
+                : english
+                  ? 'A rever e a traduzir para inglês…'
+                  : 'A rever o que disseste…'}
           </span>
         </div>
       )}
@@ -297,7 +301,7 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
         <button
           className={memoryOn ? 'ghost on' : 'ghost'}
           aria-pressed={memoryOn}
-          disabled={!memoryAllowed || !state.settings.vaultPath}
+          disabled={!memoryAllowed || !state.settings.vaultPath || Boolean(settings.private)}
           onClick={() => onChange({ useMemory: !settings.useMemory })}
           title={memoryAllowed ? 'Memória do Obsidian' : 'Memória bloqueada para este fornecedor (ver Definições)'}
         >
@@ -338,6 +342,16 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
           </button>
         )}
 
+        <button
+          className={english ? 'ghost on' : 'ghost'}
+          aria-pressed={english}
+          disabled={dictating}
+          onClick={() => setEnglish(!english)}
+          title={english ? 'O ditado sai em inglês (carrega para desligar)' : 'Ditar em português e receber em inglês'}
+          aria-label="Traduzir o ditado para inglês"
+        >
+          EN
+        </button>
         <button
           className={voice.state === 'recording' ? 'ghost mic recording' : 'ghost mic'}
           onClick={() => (voice.state === 'recording' ? voice.stop() : dictate())}

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startUpdates } from './updates.ts'
 import { startQuick } from './quick.ts'
+import { accelerator, resolveShortcuts, SHORTCUTS } from '../shared/shortcuts.ts'
 
 let window: BrowserWindow | undefined
 let origin = ''
@@ -221,17 +222,37 @@ if (!app.requestSingleInstanceLock()) {
       createWindow()
       createTray()
       startUpdates()
-      startQuick(origin, (id) => {
+      const quick = startQuick(origin, (id) => {
         showWindow()
         const target = window!
         const send = () => target.webContents.send('open-conversation', id)
         if (target.webContents.isLoading()) target.webContents.once('did-finish-load', send)
         else send()
       })
-      // Mostra ou esconde a OLIVIA a partir de qualquer programa.
-      globalShortcut.register('Control+Alt+O', () => (window?.isFocused() ? window.hide() : showWindow()))
-      // Fala para a OLIVIA sem dizer o nome.
-      globalShortcut.register('Control+Alt+J', () => window?.webContents.send('listen'))
+      const handlers: Record<string, () => void> = {
+        // Mostra ou esconde a OLIVIA a partir de qualquer programa.
+        janela: () => (window?.isFocused() ? window.hide() : showWindow()),
+        // Fala para a OLIVIA sem dizer o nome.
+        ouvir: () => window?.webContents.send('listen'),
+        rapida: quick.ask,
+        ...(process.platform === 'win32' ? { selecao: quick.selection } : {}),
+      }
+      const apply = (custom: Record<string, string> | undefined) => {
+        globalShortcut.unregisterAll()
+        const keys = resolveShortcuts(custom)
+        for (const s of SHORTCUTS) {
+          if (!s.global || !handlers[s.id]) continue
+          try {
+            if (!globalShortcut.register(accelerator(keys[s.id]), handlers[s.id])) console.warn(`O atalho ${keys[s.id]} já está em uso por outro programa.`)
+          } catch (e) {
+            console.warn(`Não consegui registar ${keys[s.id]}:`, (e as Error).message)
+          }
+        }
+      }
+      const { host } = await import('../server/host.ts')
+      const { getSettings } = await import('../server/config.ts')
+      host.setShortcuts = apply
+      apply(getSettings().shortcuts)
     })
     .catch((e) => {
       dialog.showErrorBox('A OLIVIA não arrancou', String(e?.stack ?? e))

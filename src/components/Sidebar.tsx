@@ -118,10 +118,6 @@ export function Sidebar({ state, view, running, voiceOn, onVoice, onOpen, onNewC
       <button className="item nav" onClick={() => onNewChat(activeFilter)} title="Ctrl+N">
         <Icon name="plus" /> Nova conversa
       </button>
-      <label className="item nav search" title="Ctrl+K">
-        <Icon name="search" />
-        <input id="search" placeholder="Procurar" value={search} onChange={(e) => setSearch(e.target.value)} />
-      </label>
 
       <button className={view.kind === 'today' ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind: 'today' })}>
         <Icon name="sun" /> Hoje
@@ -131,6 +127,10 @@ export function Sidebar({ state, view, running, voiceOn, onVoice, onOpen, onNewC
           <Icon name={kind === 'plugins' ? 'plug' : 'shapes'} /> {kind === 'plugins' ? 'Plugins' : 'Artifacts'}
         </button>
       ))}
+      <label className="item nav search" title="Ctrl+K">
+        <Icon name="search" />
+        <input id="search" placeholder="Procurar" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </label>
 
       <div className="scroll">
         <h4>

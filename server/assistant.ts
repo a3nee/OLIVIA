@@ -10,7 +10,7 @@ import { candidatesFor } from './router.ts'
 import * as google from './google.ts'
 import { BUILTIN_SKILLS } from './skills.ts'
 import { phoneLinks, syncPhone } from './phone.ts'
-import { addReminder, addRoutine, addWatch, alertFrom, notify, parseDate, REPEATS, takeNotices, tick, watchDue } from './schedule.ts'
+import { addReminder, addRoutine, addWatch, alertFrom, nothingToSay, notify, parseDate, REPEATS, takeNotices, tick, watchDue } from './schedule.ts'
 
 /** Corre um pedido numa conversa nova e devolve a resposta. */
 async function runPrompt(title: string, prompt: string, source: Source, extra: Partial<Conversation> = {}) {
@@ -50,7 +50,14 @@ async function runPrompt(title: string, prompt: string, source: Source, extra: P
 const today = () => new Date().toLocaleDateString('pt-PT')
 
 async function runRoutine(routine: Routine) {
-  const { answer, failed } = await runPrompt(`${routine.name} · ${today()}`, routine.prompt, 'routine')
+  const prompt = routine.condition
+    ? `${routine.prompt}\n\nSó quero ser avisado se isto se verificar: ${routine.condition}. Se não se verificar, ou não tiveres a certeza, responde apenas «NADA».`
+    : routine.prompt
+  const { id, answer, failed } = await runPrompt(`${routine.name} · ${today()}`, prompt, 'routine')
+  if (routine.condition && !failed && nothingToSay(answer)) {
+    conversations.remove(id)
+    return null
+  }
   return answer || failed
 }
 
@@ -142,7 +149,7 @@ export async function assistantApi(method: string, id: string, item: string, inp
 
   if (id === 'routines') {
     const current = item ? routines.list().find((r) => r.id === item) : undefined
-    if (method === 'POST' && !item) addRoutine(str(input.name), str(input.prompt), str(input.time), Array.isArray(input.days) ? input.days : [])
+    if (method === 'POST' && !item) addRoutine(str(input.name), str(input.prompt), str(input.time), Array.isArray(input.days) ? input.days : [], str(input.condition))
     else if (method === 'PATCH' && current) routines.save({ ...current, enabled: input.enabled === true })
     else if (method === 'DELETE' && item) routines.remove(item)
     else return

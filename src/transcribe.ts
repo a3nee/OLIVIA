@@ -1,4 +1,5 @@
 import type { Reply } from './dictation.worker.ts'
+import { withVocabulary } from './vocabulary.ts'
 
 // Um só motor para o ditado e para o modo de voz: o modelo fica carregado.
 let worker: Worker | undefined
@@ -18,7 +19,7 @@ function getWorker() {
     const request = waiting.get(data.id)
     waiting.delete(data.id)
     if (data.type === 'error') request?.reject(new Error(data.message))
-    else request?.resolve(data.type === 'text' ? data.text : '')
+    else request?.resolve(data.type === 'text' ? withVocabulary(data.text) : '')
   }
   return worker
 }

@@ -435,3 +435,148 @@ test('a imagem do Nano Banana só é lida da pasta da própria conversa', async 
   await assert.rejects(imageFrom('../../outra', brain), /nenhuma imagem/)
   await assert.rejects(imageFrom('', brain), /nenhuma imagem/)
 })
+
+test('editar imagens: só aceita imagens da própria app e avisa quando não há nenhuma', async () => {
+  const { imageBuffer, SHAPES } = await import('../server/images.ts')
+  const { setKey } = await import('../server/config.ts')
+  assert.equal((await imageBuffer('data:image/png;base64,aGk=')).toString(), 'hi')
+  for (const bad of ['/api/images/../../x.jpg', 'C:/Windows/win.ini', '/api/images/x.gif', 'http://fora/y.jpg', '']) {
+    await assert.rejects(imageBuffer(bad), /Não encontrei/, bad)
+  }
+  assert.ok(['retrato', 'banner', 'panoramico', 'vertical'].every((s) => SHAPES.includes(s)))
+  setKey('nvidia', 'chave-de-teste')
+  try {
+    const none = await runAction({ acao: 'imagem.gerar', descricao: 'x', partir_de: 'ultima' }, 'app', false, no, undefined, {})
+    assert.match(none.text, /Ainda não há nenhuma imagem gerada/)
+    const nothing = await runAction({ acao: 'imagem.gerar', descricao: 'x', partir_de: 'anexo' }, 'app', false, no, undefined, {})
+    assert.match(nothing.text, /nenhuma imagem anexada/)
+    // Sem o Gemini ligado não há como editar: avisa em vez de inventar outra imagem.
+    const edit = await runAction({ acao: 'imagem.gerar', descricao: 'x', partir_de: 'anexo' }, 'app', false, no, undefined, { attached: 'data:image/png;base64,aGk=' })
+    assert.match(edit.text, /precisa do Gemini/)
+  } finally {
+    setKey('nvidia', '')
+  }
+})
+
+test('o vocabulário corrige nomes parecidos e trocas exatas, sem estragar o resto', async () => {
+  const { applyVocabulary } = await import('../src/vocabulary.ts')
+  const vocabulary = 'Prospetor\nSafe Guard\nolivia = OLIVIA\nMatosinhos'
+  assert.equal(applyVocabulary('O prospeitor está pronto.', vocabulary), 'O Prospetor está pronto.')
+  assert.equal(applyVocabulary('Vou ao Prospetor, depois ao safe garde.', vocabulary), 'Vou ao Prospetor, depois ao Safe Guard.')
+  assert.equal(applyVocabulary('Fala, olivia! Matozinhos é longe.', vocabulary), 'Fala, OLIVIA! Matosinhos é longe.')
+  // Palavras diferentes ficam como estão.
+  assert.equal(applyVocabulary('O inspetor chegou ao porto.', vocabulary), 'O inspetor chegou ao porto.')
+  assert.equal(applyVocabulary('Nada a mudar.', ''), 'Nada a mudar.')
+})
+
+test('guardar ideias e esquecer factos mexe só no que deve, e pede confirmação', async () => {
+  const { getSettings, saveSettings } = await import('../server/config.ts')
+  const { saveNote } = await import('../server/memory.ts')
+  const { readFileSync, existsSync } = await import('node:fs')
+  const vault = mkdtempSync(join(tmpdir(), 'olivia-vault-'))
+  const before = getSettings()
+  saveSettings({ ...before, vaultPath: vault })
+  try {
+    const general = 'Other Projects/OLIVIA/Memória do chat/Memória geral.md'
+    await saveNote(getSettings(), { name: 'Memória do chat/Memória geral.md', content: '# Memória geral\n\n- 2026-12-10 — O António tem um cão chamado Rex\n- 2026-12-11 — O António gosta de café\n' })
+    const saved = await runAction({ acao: 'nota.guardar', titulo: 'App de treino', texto: 'Uma app que conta repetições com a câmara.' }, 'app', false, no)
+    assert.match(saved.text, /Ideias\/\d{4}-\d{2}-\d{2} App de treino\.md/)
+    assert.match(readFileSync(join(vault, 'Other Projects/OLIVIA/Ideias', saved.text.match(/Ideias\/([^»]+)»/)![1]), 'utf8'), /conta repetições/)
+    // Um título com barras não sai da pasta.
+    const sneaky = await runAction({ acao: 'nota.guardar', titulo: '../../fora', texto: 'x' }, 'app', false, no)
+    assert.ok(sneaky.ok && !existsSync(join(vault, '..', 'fora.md')))
+
+    const asked: string[] = []
+    const refuse = async (_: string, detail: string) => (asked.push(detail), false)
+    const denied = await runAction({ acao: 'memoria.esquecer', sobre: 'cão Rex' }, 'app', false, refuse)
+    assert.equal(denied.ok, false)
+    assert.match(asked[0], /Rex/)
+    assert.doesNotMatch(asked[0], /café/)
+    assert.match(readFileSync(join(vault, general), 'utf8'), /Rex/)
+    const done = await runAction({ acao: 'memoria.esquecer', sobre: 'cão Rex' }, 'app', false, async () => true)
+    assert.match(done.text, /Esqueci 1 facto/)
+    const left = readFileSync(join(vault, general), 'utf8')
+    assert.doesNotMatch(left, /Rex/)
+    assert.match(left, /café/)
+    const none = await runAction({ acao: 'memoria.esquecer', sobre: 'elefante azul' }, 'app', false, async () => true)
+    assert.match(none.text, /Não encontrei/)
+
+    const found = await runAction({ acao: 'vault.procurar', pesquisa: 'repetições câmara' }, 'app', false, no)
+    assert.match(found.text, /App de treino/)
+    assert.equal(found.untrusted, true)
+  } finally {
+    saveSettings(before)
+  }
+})
+
+test('arrumar Transferências: só nomes simples, sem sobrepor e sem sair da pasta', async () => {
+  const { planMoves, moveFiles, listFiles } = await import('../server/pc.ts')
+  const { existsSync, mkdirSync, readFileSync } = await import('node:fs')
+  const dir = mkdtempSync(join(tmpdir(), 'down-'))
+  writeFileSync(join(dir, 'fatura.pdf'), 'a')
+  writeFileSync(join(dir, 'foto.jpg'), 'b')
+  writeFileSync(join(dir, 'repetido.txt'), 'c')
+  mkdirSync(join(dir, 'Texto'))
+  writeFileSync(join(dir, 'Texto', 'repetido.txt'), 'já cá está')
+  const plan = planMoves(dir, [
+    { ficheiro: 'fatura.pdf', pasta: 'Faturas' },
+    { ficheiro: 'foto.jpg', pasta: '..' },
+    { ficheiro: '../fora.txt', pasta: 'Faturas' },
+    { ficheiro: 'foto.jpg', pasta: 'C:\\Windows' },
+    { ficheiro: 'repetido.txt', pasta: 'Texto' },
+    { ficheiro: 'nao-existe.zip', pasta: 'Zips' },
+    { ficheiro: 'Texto', pasta: 'Outra' },
+  ])
+  assert.equal(plan.length, 1)
+  assert.match(listFiles(dir), /fatura\.pdf \| 0\.0 MB/)
+  assert.equal(moveFiles(plan), 'Arrumei 1 ficheiro.')
+  assert.ok(existsSync(join(dir, 'Faturas', 'fatura.pdf')))
+  assert.equal(readFileSync(join(dir, 'Texto', 'repetido.txt'), 'utf8'), 'já cá está')
+  assert.ok(existsSync(join(dir, 'repetido.txt')))
+})
+
+test('rotina com condição: «NADA» não avisa e a condição fica guardada', async () => {
+  const { nothingToSay } = await import('../server/schedule.ts')
+  assert.ok(nothingToSay('NADA'))
+  assert.ok(nothingToSay('**Nada.**'))
+  assert.ok(!nothingToSay('Nada de especial, mas vai chover às 15h.'))
+  const r = addRoutine('Chuva', 'Vê o tempo', '08:00', [1], 'vai chover')
+  assert.equal(r.condition, 'vai chover')
+  assert.equal(addRoutine('Sem', 'x', '08:00', []).condition, undefined)
+})
+
+test('cartões de estudo: uma linha por cartão', async () => {
+  const { parseCards } = await import('../src/cards.ts')
+  const cards = parseCards('Capital de Portugal :: Lisboa\nlinha sem separador\n 2+2 :: 4 \n:: sem pergunta')
+  assert.deepEqual(cards, [{ front: 'Capital de Portugal', back: 'Lisboa' }, { front: '2+2', back: '4' }])
+})
+
+test('atalhos: combinações válidas, escolhas da pessoa e leitura das teclas', async () => {
+  const { validCombo, resolveShortcuts, comboOf, accelerator } = await import('../shared/shortcuts.ts')
+  assert.ok(validCombo('Ctrl+Alt+O') && validCombo('Ctrl+,') && validCombo('Alt+F4'))
+  assert.ok(!validCombo('O') && !validCombo('Shift+O') && !validCombo('Ctrl+Ctrl+O') && !validCombo('Ctrl+Enter'))
+  const keys = resolveShortcuts({ janela: 'Ctrl+Alt+H', ouvir: 'lixo' })
+  assert.equal(keys.janela, 'Ctrl+Alt+H')
+  assert.equal(keys.ouvir, 'Ctrl+Alt+J')
+  assert.equal(comboOf({ key: 'p', ctrlKey: true, altKey: false, shiftKey: true }), 'Ctrl+Shift+P')
+  assert.equal(comboOf({ key: 'Control', ctrlKey: true, altKey: false, shiftKey: false }), null)
+  assert.equal(accelerator('Ctrl+Alt+H'), 'Control+Alt+H')
+})
+
+test('registo de ações e uso por semana', async () => {
+  const { actionLog, weeklyUsage, weekStart } = await import('../server/db.ts')
+  actionLog.clear()
+  const done = await runAction({ acao: 'lembrete.criar', texto: 'registo', quando: new Date(Date.now() + 3_600_000).toISOString() }, 'app', false, async () => true)
+  assert.ok(done.ok)
+  await runAction({ acao: 'nao.existe' }, 'app', false, async () => true)
+  const log = actionLog.list()
+  assert.equal(log[0].name, 'nao.existe')
+  assert.equal(log[0].ok, false)
+  assert.equal(log[1].name, 'lembrete.criar')
+  assert.match(log[1].detail, /registo/)
+  const week = weeklyUsage(4)
+  assert.equal(week.length, 4)
+  assert.equal(week.at(-1)!.start, weekStart(Date.now()))
+  assert.ok(week.at(-1)!.actions >= 1)
+  assert.equal(new Date(weekStart(Date.now())).getDay(), 1)
+})

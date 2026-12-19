@@ -1,7 +1,9 @@
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { EFFORTS, type Model, type Provider, type Settings } from '../../shared/types.ts'
 import { api } from '../api.ts'
+import { ActivityCard } from './ActivityCard.tsx'
 import { AssistantCard } from './AssistantCard.tsx'
+import { ShortcutsCard } from './ShortcutsCard.tsx'
 import { CommandsCard } from './CommandsCard.tsx'
 import { FolderButton } from './FolderButton.tsx'
 import { PxpipeCard } from './PxpipeCard.tsx'
@@ -10,12 +12,13 @@ import { getTheme, setTheme, type Theme } from '../theme.ts'
 import { Icon, type IconName } from './Icon.tsx'
 import { VoiceCard } from './VoiceCard.tsx'
 
-const TABS = [
+export const TABS = [
   { id: 'geral', label: 'Geral', icon: 'settings', about: 'Aspeto, arranque, atualizações e atalhos.' },
   { id: 'modelos', label: 'Modelos', icon: 'brain', about: 'Que modelos a OLIVIA pode usar.' },
   { id: 'voz', label: 'Voz', icon: 'voice', about: 'Como a OLIVIA fala contigo.' },
   { id: 'assistente', label: 'Assistente', icon: 'check', about: 'Lembretes, rotinas, vigias, computador e telemóvel.' },
   { id: 'contas', label: 'Contas', icon: 'globe', about: 'E-mail e calendário.' },
+  { id: 'atividade', label: 'Atividade', icon: 'clock', about: 'Estado dos fornecedores, uso por semana e o que a OLIVIA fez no teu PC.' },
   { id: 'memoria', label: 'Memória', icon: 'file', about: 'O que os modelos sabem sobre ti e os teus pedidos guardados.' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName; about: string }[]
 
@@ -51,17 +54,6 @@ function Appearance() {
   )
 }
 
-const SHORTCUTS = [
-  ['Ctrl+N', 'Nova conversa'],
-  ['Ctrl+K', 'Procurar'],
-  ['Ctrl+B', 'Barra lateral'],
-  ['Ctrl+,', 'Definições'],
-  ['Esc', 'Parar a resposta'],
-  ['Ctrl+Alt+O', 'Mostrar ou esconder a OLIVIA'],
-  ['Ctrl+Alt+J', 'Falar sem dizer «Olivia»'],
-  ['Ctrl+Alt+K', 'Perguntar de qualquer lado, numa janela pequena'],
-  ['Ctrl+Alt+L', 'Traduzir, corrigir ou resumir o texto selecionado noutro programa'],
-]
 
 interface Props {
   initialTab?: SettingsTab
@@ -124,14 +116,7 @@ export function SettingsPanel({ initialTab, settings, onChange, onError }: Props
             <AssistantCard section="arranque" settings={settings} save={save} onError={onError} />
             <UpdateCard />
             <h3>Atalhos</h3>
-            <section className="card shortcuts">
-              {SHORTCUTS.map(([keys, what]) => (
-                <Fragment key={keys}>
-                  <kbd>{keys}</kbd>
-                  <span>{what}</span>
-                </Fragment>
-              ))}
-            </section>
+            <ShortcutsCard settings={settings} save={save} />
           </>
         )}
 
@@ -183,6 +168,7 @@ export function SettingsPanel({ initialTab, settings, onChange, onError }: Props
           </>
         )}
 
+        {tab === 'atividade' && <ActivityCard onError={onError} />}
         {tab === 'voz' && <VoiceCard settings={settings} save={save} onChange={onChange} onError={onError} />}
 
         {(tab === 'assistente' || tab === 'contas') && <AssistantCard section={tab} settings={settings} save={save} onError={onError} />}
@@ -202,6 +188,10 @@ export function SettingsPanel({ initialTab, settings, onChange, onError }: Props
           <label className="check">
             <input type="checkbox" checked={settings.autoMemory} onChange={(e) => save({ ...settings, autoMemory: e.target.checked })} />
             Deixar os modelos guardar factos na memória automaticamente
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={settings.suggestions === true} onChange={(e) => save({ ...settings, suggestions: e.target.checked })} />
+            Sugerir a pergunta seguinte depois de cada resposta (usa um pedido extra ao modelo)
           </label>
           <label>
             Instruções para todos os modelos

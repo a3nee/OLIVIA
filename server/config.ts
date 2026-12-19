@@ -71,6 +71,18 @@ const defaultCommands = () => [
   { name: 'corrigir', prompt: 'Corrige a ortografia e a gramática, sem mudar o sentido. Mostra só o texto corrigido:' },
   { name: 'explicar', prompt: 'Explica de forma simples, com um exemplo:' },
   { name: 'email', prompt: 'Escreve um email claro e educado sobre o seguinte:' },
+  { name: 'encomenda', prompt: 'Vê na web o estado desta encomenda dos CTT (código de seguimento) e diz-me onde está e quando deve chegar:' },
+  { name: 'preco', prompt: 'Vigia o preço deste jogo (ou produto): cria um vigia que me avise quando descer abaixo do valor que eu indicar. Se eu não disser o valor, pergunta-me primeiro:' },
+  { name: 'gastos', prompt: 'Lê os e-mails dos últimos 30 dias com faturas e recibos e faz-me uma tabela dos gastos por categoria, com o total no fim. Diz-me de que e-mails tiraste cada valor:' },
+  { name: 'cartoes', prompt: 'Faz-me cartões de estudo (flashcards) sobre o seguinte, num bloco ```cartoes com uma linha por cartão no formato «pergunta :: resposta»:' },
+  { name: 'plano', prompt: 'Faz-me um plano de estudo, dia a dia, até à data do teste, repartindo a matéria. Se faltar a matéria ou a data, pergunta. Depois de eu aprovar, marca um lembrete por cada dia de estudo:' },
+  { name: 'exercicio', prompt: 'Resolve passo a passo o exercício da imagem anexada, explicando cada passo para eu perceber e não só copiar:' },
+  { name: 'horario', prompt: 'Lê o horário escolar da imagem anexada e cria um lembrete que se repita nos dias úteis 15 minutos antes de cada aula, com a disciplina e a sala:' },
+  { name: 'arrumar', prompt: 'Vê os ficheiros da minha pasta Transferências e propõe como arrumá-los em subpastas por tipo (faturas, imagens, instaladores…). Mostra-me o plano e só mexes depois de eu confirmar:' },
+  { name: 'git', prompt: 'Vê o estado do repositório git deste projeto (git status e git diff), resume-me o que mudou, propõe uma mensagem de commit e só faz o commit depois de eu aprovar. Nunca faças push sem eu pedir:' },
+  { name: 'correr', prompt: 'Corre este projeto (descobre como: package.json, README…), espera que arranque e, se houver erros, mostra-mos em português simples com a causa provável e a correção; só corriges depois de eu autorizar:' },
+  { name: 'testes', prompt: 'Escreve testes para o código que indicar (ou o que mudou), corre-os e mostra-me o resultado; se algum falhar, diz porquê e propõe a correção:' },
+  { name: 'lento', prompt: 'O meu PC está lento: vê o que mais pesa agora (memória e processador) e diz-me, em palavras simples, o que posso fechar e o que fazer:' },
 ]
 
 const assistantDefaults = () => ({ pcControl: true, documentsFolder: '', googleClientId: '', phone: false, startup: true, importantSenders: '', disabledPlugins: [] as string[], skills: [] as Skill[] })
@@ -132,6 +144,13 @@ export function getSettings(): Settings {
     settings.models.push(...antigravityModels().filter((m) => !settings.models.some((x) => x.id === m.id)))
   }
   settings.commands ??= defaultCommands()
+  // Comandos de série novos chegam uma vez; os que a pessoa apagar não voltam.
+  settings.commandsAdded ??= ['resumir', 'traduzir', 'corrigir', 'explicar', 'email']
+  for (const c of defaultCommands()) {
+    if (settings.commandsAdded.includes(c.name)) continue
+    settings.commandsAdded.push(c.name)
+    if (!settings.commands.some((x) => x.name === c.name)) settings.commands.push(c)
+  }
   settings.assistant = { ...assistantDefaults(), ...settings.assistant }
   const keys = readJson<Record<string, string>>(KEYS, {})
   for (const p of settings.providers) p.hasKey = Boolean(keys[p.id])

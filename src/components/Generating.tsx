@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 
-const RATIOS: Record<string, number> = { quadrado: 1, horizontal: 1344 / 768, vertical: 768 / 1344 }
+const RATIOS: Record<string, number> = { quadrado: 1, horizontal: 1344 / 768, vertical: 768 / 1344, retrato: 4 / 5, banner: 3, panoramico: 21 / 9 }
 /** Distância entre pontos, em píxeis de ecrã. */
 const GAP = 5
 
 /** O que aparece no lugar da imagem enquanto ela é feita: uma malha de pontos irisados a ondular. */
-export function Generating({ shape }: { shape: string }) {
+function Dots({ shape }: { shape: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -66,8 +66,20 @@ export function Generating({ shape }: { shape: string }) {
 
   const ratio = RATIOS[shape] ?? 1
   return (
-    <div className="generating" role="status" aria-label="A criar a imagem" style={{ aspectRatio: ratio, maxWidth: Math.min(380, 420 * ratio) * (ratio > 1 ? 1.25 : 1) }}>
+    <div className="generating" role="status" aria-label="A criar a imagem" style={{ aspectRatio: ratio }}>
       <canvas ref={canvas} aria-hidden="true" />
+    </div>
+  )
+}
+
+/** Uma malha por cada imagem que vai ser feita. */
+export function Generating({ shape, count = 1 }: { shape: string; count?: number }) {
+  const ratio = RATIOS[shape] ?? 1
+  return (
+    <div className={count > 1 ? 'generating-set many' : 'generating-set'} style={{ maxWidth: count > 1 ? 560 : Math.min(380, 420 * ratio) * (ratio > 1 ? 1.25 : 1) }}>
+      {Array.from({ length: count }, (_, i) => (
+        <Dots key={i} shape={shape} />
+      ))}
     </div>
   )
 }

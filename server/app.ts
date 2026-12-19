@@ -12,12 +12,13 @@ import { finishLogin } from './google.ts'
 import { syncPhone } from './phone.ts'
 import { answerPermission, send } from './chat.ts'
 import { addSuggestedModels, getKey, getSettings, saveSettings, setKey } from './config.ts'
-import { conversations, messages, projects } from './db.ts'
+import { actionLog, conversations, messages, projects, weeklyUsage } from './db.ts'
+import { health } from './health.ts'
 import { createProjectFolder, exportConversation, listNotes, projectFolder, saveNote } from './memory.ts'
 import { openFolder } from './pc.ts'
 import { pxpipeStatus } from './pxpipe.ts'
 import { usage } from './usage.ts'
-import { opinion, transform } from './aside.ts'
+import { followups, opinion, transform } from './aside.ts'
 import { previewUrl } from './preview.ts'
 import { runningTasks, startTask } from './tasks.ts'
 import { today } from './today.ts'
@@ -103,6 +104,7 @@ function conversationFrom(input: any, current: Conversation): Conversation {
     useMemory: typeof input.useMemory === 'boolean' ? input.useMemory : current.useMemory,
     web: typeof input.web === 'boolean' ? input.web : current.web,
     pinned: typeof input.pinned === 'boolean' ? input.pinned : current.pinned,
+    private: current.private ?? (input.private === true || undefined),
   }
   // Mudar de projeto muda a pasta: o acesso tem de ser escolhido outra vez.
   if (next.projectId !== current.projectId && input.mode === undefined) next.mode = 'chat'
@@ -159,6 +161,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     }
   }
 
+  if (resource === 'log') {
+    if (method === 'GET') return json(res, actionLog.list())
+    if (method === 'DELETE') return actionLog.clear(), json(res, {})
+  }
+  if (resource === 'history' && method === 'GET') return json(res, weeklyUsage())
+  if (resource === 'health' && method === 'GET') return json(res, await health())
   if (resource === 'usage' && method === 'GET') return json(res, await usage(id === 'fresh'))
 
   if (resource === 'today' && method === 'GET') {
@@ -169,7 +177,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     if (method === 'GET') return json(res, runningTasks())
     if (method === 'POST') {
       const input = await body(req)
-      return json(res, startTask(str(input.content), { modelId: str(input.modelId), effort: input.effort }), 201)
+      return json(res, startTask(str(input.content), { modelId: str(input.modelId), effort: input.effort, projectId: str(input.projectId) || undefined }), 201)
     }
   }
 
@@ -230,6 +238,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     saveSettings({ ...getSettings(), ...input })
     syncPhone()
     host.setStartup?.(getSettings().assistant.startup)
+    host.setShortcuts?.(getSettings().shortcuts)
     return json(res, getSettings())
   }
 
@@ -310,6 +319,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     if (action === 'export' && method === 'POST') {
       return json(res, { path: await exportConversation(getSettings(), current, messages.list(current.id)) })
     }
+    if (action === 'followups' && method === 'POST') return json(res, { questions: await followups(current) })
     if (action === 'opinion' && method === 'POST') {
       const input = await body(req)
       return live(res, (emit, signal) => opinion(current, str(input.messageId), str(input.modelId), emit, signal))
@@ -370,6 +380,8 @@ export function startServer(port: number): Promise<number> {
     server.listen(port, '127.0.0.1', () => {
       const actual = (server.address() as AddressInfo).port
       HOSTS.add(`127.0.0.1:${actual}`).add(`localhost:${actual}`)
+      // As conversas privadas não sobrevivem ao fecho da app.
+      for (const c of conversations.list()) if (c.private) conversations.remove(c.id)
       startAssistant()
       done(actual)
     })

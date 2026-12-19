@@ -109,7 +109,7 @@ export function AssistantCard({ settings, save, onError, section }: Props) {
             <label className="check" title={r.prompt}>
               <input type="checkbox" checked={r.enabled} onChange={(e) => call(`assistant/routines/${r.id}`, 'PATCH', { enabled: e.target.checked })} />
               {r.time} · {r.name}
-              <small>{r.days.length === 7 ? 'todos os dias' : r.days.map((d) => DAYS[d]).join(', ')}</small>
+              <small>{r.days.length === 7 ? 'todos os dias' : r.days.map((d) => DAYS[d]).join(', ')}{r.condition ? ` · só se ${r.condition}` : ''}</small>
             </label>
             <button className="link" onClick={() => call(`assistant/routines/${r.id}`, 'DELETE')}>
               apagar
@@ -132,10 +132,12 @@ export function AssistantCard({ settings, save, onError, section }: Props) {
             prompt: d.get('prompt'),
             time: d.get('time'),
             days: d.get('workdays') ? [1, 2, 3, 4, 5] : [],
+            condition: d.get('condition'),
           }))}
         >
           <input name="name" placeholder="Nome" required />
           <input name="prompt" placeholder="O que fazer" required />
+          <input name="condition" placeholder="Só avisar se… (opcional, ex.: vai chover)" />
           <input name="time" type="time" required />
           <label className="check">
             <input type="checkbox" name="workdays" /> só dias úteis

@@ -6,4 +6,6 @@ export const host: {
   writeClipboard?: (text: string) => void
   /** Arrancar ou não com o Windows. */
   setStartup?: (on: boolean) => void
+  /** Volta a registar os atalhos globais. */
+  setShortcuts?: (shortcuts: Record<string, string> | undefined) => void
 } = {}

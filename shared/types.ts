@@ -79,6 +79,14 @@ export interface Settings {
   memoryFolder: string
   autoMemory: boolean
   userInstructions: string
+  /** Nomes e termos que o Whisper erra: uma linha cada, «certo» ou «ouvido = certo». */
+  vocabulary?: string
+  /** Mostra perguntas seguintes sugeridas depois de cada resposta. */
+  suggestions?: boolean
+  /** Comandos de série que já foram oferecidos, para não voltarem depois de apagados. */
+  commandsAdded?: string[]
+  /** Atalhos escolhidos pela pessoa (id → «Ctrl+Alt+O»). */
+  shortcuts?: Record<string, string>
   /** Região do Azure Speech, para a voz Raquel. A chave fica à parte, como as outras. */
   azureRegion?: string
   hasAzureKey?: boolean
@@ -143,6 +151,8 @@ export interface Routine {
   enabled: boolean
   /** Último dia em que correu. */
   last: string
+  /** Só avisa se isto se verificar (ex.: «vai chover»). */
+  condition?: string
 }
 
 /** Algo que a OLIVIA vai verificar à web de tempos a tempos. */
@@ -183,6 +193,30 @@ export interface UsageWindow {
   weekly: boolean
   percent: number
   resetsAt: number | null
+}
+
+export interface Health {
+  id: string
+  name: string
+  state: 'ok' | 'warn' | 'down'
+  note: string
+}
+
+/** Uma ação que a OLIVIA fez (ou tentou fazer) a pedido de alguém. */
+export interface LogEntry {
+  at: number
+  source: string
+  name: string
+  ok: boolean
+  read: boolean
+  detail: string
+}
+
+/** Mensagens enviadas numa semana (segunda-feira = início). */
+export interface WeekUsage {
+  start: number
+  prompts: number
+  actions: number
 }
 
 export interface ProviderUsage {
@@ -226,6 +260,8 @@ export interface Conversation {
   useMemory: boolean
   web: boolean
   pinned: boolean
+  /** Conversa privada: não usa nem grava memória e apaga-se ao sair dela. */
+  private?: boolean
   createdAt: number
   updatedAt: number
 }
@@ -258,7 +294,7 @@ export type StreamEvent =
   | { type: 'project'; project: Project }
   | { type: 'activity'; text: string }
   /** Uma imagem está a ser feita, com este formato; null quando acabou. */
-  | { type: 'generating'; shape: string | null }
+  | { type: 'generating'; shape: string | null; count?: number }
   | { type: 'permission'; id: string; tool: string; detail: string }
   | { type: 'done'; message: Message; conversation: Conversation }
   | { type: 'error'; message: string }

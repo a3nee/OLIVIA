@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { AUTO, EFFORTS, type Conversation, type Effort } from '../shared/types.ts'
 import { send } from './chat.ts'
-import { conversations } from './db.ts'
+import { conversations, projects } from './db.ts'
 import { notify } from './schedule.ts'
 
 const active = new Set<string>()
@@ -10,19 +10,21 @@ const MAX = 3
 
 export const runningTasks = () => [...active]
 
-export function startTask(prompt: string, options: { modelId?: string; effort?: Effort } = {}): Conversation {
+export function startTask(prompt: string, options: { modelId?: string; effort?: Effort; projectId?: string } = {}): Conversation {
   const content = prompt.trim()
   if (!content) throw new Error('Falta dizer o que é para fazer.')
   if (active.size >= MAX) throw new Error(`Já há ${MAX} tarefas a correr. Espera que uma acabe.`)
   const now = Date.now()
+  // Num projeto com pasta, a tarefa trabalha lá dentro; sem ninguém a ver, só faz o que não é arriscado.
+  const project = options.projectId ? projects.get(options.projectId) : undefined
+  const inProject = Boolean(project?.workdir)
   const conversation: Conversation = {
     id: randomUUID(),
-    title: content.split('\n')[0].slice(0, 60),
-    projectId: null,
+    title: `${inProject ? `${project!.name} · ` : ''}${content.split('\n')[0]}`.slice(0, 70),
+    projectId: inProject ? project!.id : null,
     modelId: options.modelId || AUTO,
     effort: options.effort && EFFORTS.includes(options.effort) ? options.effort : 'medium',
-    // Sem ninguém a ver, não mexe em ficheiros.
-    mode: 'chat',
+    mode: inProject ? 'auto' : 'chat',
     useMemory: true,
     web: true,
     pinned: false,

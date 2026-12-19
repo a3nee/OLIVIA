@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { Zoomable } from './Lightbox.tsx'
+import { Flashcards } from './Flashcards.tsx'
 import { Questions } from './Questions.tsx'
 
 function CodeBlock(props: React.ComponentProps<'pre'>) {
@@ -31,9 +32,17 @@ function questionsSource(node: any): string | null {
   return code?.properties?.className?.includes('language-perguntas') ? (code.children[0]?.value ?? '') : null
 }
 
+/** O texto de um bloco ```cartoes. */
+function cardsSource(node: any): string | null {
+  const code = node?.children?.[0]
+  return code?.properties?.className?.includes('language-cartoes') ? (code.children[0]?.value ?? '') : null
+}
+
 function Pre({ node, ...props }: React.ComponentProps<'pre'> & { node?: unknown }) {
   const source = questionsSource(node)
-  return source === null ? <CodeBlock {...props} /> : <Questions source={source} />
+  if (source !== null) return <Questions source={source} />
+  const cards = cardsSource(node)
+  return cards === null ? <CodeBlock {...props} /> : <Flashcards source={cards} />
 }
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {

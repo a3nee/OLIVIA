@@ -32,7 +32,8 @@ interface Props {
   onConversation: (c: Conversation) => void
   onProject: (p: Project) => void
   onSettings: () => void
-  onBackground: (content: string, modelId: string) => Promise<boolean>
+  onPrivate: () => void
+  onBackground: (content: string, modelId: string, projectId: string | null) => Promise<boolean>
   onError: (message: string) => void
 }
 
@@ -42,6 +43,7 @@ interface Live {
   activity: string[]
   /** Formato da imagem que está a ser feita agora. */
   generating?: string | null
+  generatingCount?: number
   route?: string
   permissions: { id: string; tool: string; detail: string }[]
   /** A pessoa já disse para não perguntar mais nesta resposta. */
@@ -76,6 +78,7 @@ export function Chat(props: Props) {
   const [copied, setCopied] = useState('')
   const [comparing, setComparing] = useState<Message | null>(null)
   const [showPreview, setShowPreview] = useState(false)
+  const [next, setNext] = useState<string[]>([])
   const end = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const current = useRef(conversationId)
@@ -147,6 +150,7 @@ export function Chat(props: Props) {
         props.onCreated(id)
       }
       if (running.has(id)) return answer
+      setNext([])
       const entry: Live = { text: '', activity: [], permissions: [], abort: new AbortController() }
       running.set(id, entry)
       if (replaceFrom) setMessages((list) => list.slice(0, list.findIndex((m) => m.id === replaceFrom)))
@@ -168,7 +172,7 @@ export function Chat(props: Props) {
           }
         }
         if (event.type === 'route') entry.route = event.label
-        if (event.type === 'generating') entry.generating = event.shape
+        if (event.type === 'generating') (entry.generating = event.shape), (entry.generatingCount = event.count ?? 1)
         if (event.type === 'project') props.onProject(event.project)
         if (event.type === 'user') {
           if (current.current === id) setMessages((list) => [...list.filter((m) => m.id !== event.message.id), event.message])
@@ -195,6 +199,13 @@ export function Chat(props: Props) {
         // O servidor guarda a resposta parcial depois de a ligação fechar.
         if (aborted) setTimeout(() => current.current === id && load(id!), 600)
       }
+    }
+    // Perguntas seguintes, se estiverem ligadas e a resposta tiver chegado.
+    if (id && answer && !voice && state.settings.suggestions && current.current === id) {
+      const asked = id
+      api<{ questions: string[] }>(`conversations/${asked}/followups`, 'POST')
+        .then((r) => current.current === asked && !running.has(asked) && setNext(r.questions))
+        .catch(() => {})
     }
     return answer
   }
@@ -245,6 +256,9 @@ export function Chat(props: Props) {
   const hour = new Date().getHours()
   const greeting = hour < 6 || hour >= 20 ? 'Boa noite' : hour < 13 ? 'Bom dia' : 'Boa tarde'
   const empty = !messages.length && !live
+  const isPrivate = Boolean(settings.private)
+  // Estimativa (≈ 4 letras por token): os modelos por subscrição não dizem quanto gastaram.
+  const tokens = Math.round(messages.reduce((n, m) => n + m.content.length + m.attachments.reduce((a, x) => a + x.text.length, 0), 0) / 4)
 
   return (
     <div className="chat-split">
@@ -253,7 +267,21 @@ export function Chat(props: Props) {
         <strong>{conversation?.title ?? 'Nova conversa'}</strong>
         {project && <span className="chip">{project.name}</span>}
         <span className="spacer" />
+        {tokens > 0 && (
+          <small className="tally" title="Estimativa do tamanho desta conversa (cerca de 4 letras por token)">
+            ≈ {tokens >= 1000 ? `${(tokens / 1000).toLocaleString('pt-PT', { maximumFractionDigits: 1 })} mil` : tokens} tokens
+          </small>
+        )}
         {notice && <small className="notice">{notice}</small>}
+        <button
+          className={isPrivate ? 'ghost on incognito' : 'ghost incognito'}
+          onClick={isPrivate ? undefined : props.onPrivate}
+          aria-pressed={isPrivate}
+          aria-label="Conversa privada"
+          title={isPrivate ? 'Conversa privada: sem memória, apaga-se ao sair' : 'Nova conversa privada: não usa a memória e apaga-se ao sair'}
+        >
+          <Icon name="incognito" />
+        </button>
         {project?.workdir && (
           <button className="ghost folder" onClick={() => api(`projects/${project.id}/open`, 'POST').catch((e) => props.onError(e.message))} title={project.workdir}>
             <Icon name="folder" /> Abrir pasta
@@ -281,7 +309,8 @@ export function Chat(props: Props) {
         {empty && (
           <div className="empty">
             <img className="mark big" src="/logo.png" alt="" />
-            <h1>{greeting}. Em que posso ajudar?</h1>
+            <h1>{isPrivate ? 'Conversa privada' : (<><span>{greeting}.</span> Em que posso ajudar?</>)}</h1>
+            {isPrivate && <p className="private-note">Não usa nem grava memória, e apaga-se quando saíres daqui.</p>}
             {enabled.length ? (
               <div className="suggestions">
                 {IDEAS.map((idea) => (
@@ -345,7 +374,12 @@ export function Chat(props: Props) {
                 <Answer.Provider value={i === messages.length - 1 && !live ? (text) => void send(text, []) : null}>
                   <Markdown text={m.content} />
                 </Answer.Provider>
-                {m.error && <p className="error">{m.error}</p>}
+                {m.error && (
+                  <>
+                    <p className="error">{m.error}</p>
+                    <Why error={m.error} />
+                  </>
+                )}
                 {m.saved.map((fact) => (
                   <p key={fact} className="saved">
                     <Icon name="brain" /> Guardado na memória: {fact}
@@ -380,7 +414,7 @@ export function Chat(props: Props) {
                       <Dropdown
                         align="left"
                         title="Repetir com outro modelo"
-                        placeholder="com…"
+                        placeholder="Outro modelo"
                         value=""
                         options={retryOptions}
                         onChange={regenerate}
@@ -403,7 +437,7 @@ export function Chat(props: Props) {
             <Who label={live.route ?? ''} effort={null} />
             <Steps list={live.activity} />
             <Markdown text={hideMemoryTags(live.text).replace(/```acao[\s\S]*?(```|$)/g, '')} />
-            {live.generating && <Generating shape={live.generating} />}
+            {live.generating && <Generating shape={live.generating} count={live.generatingCount} />}
             {live.permissions.map((p) => (
               <div key={p.id} className="card permission" role="alertdialog" aria-label="Pedido de autorização">
                 {p.tool === 'projeto.criar' ? (
@@ -442,6 +476,15 @@ export function Chat(props: Props) {
             )}
           </article>
         )}
+        {!live && next.length > 0 && (
+          <div className="followups" aria-label="Perguntas sugeridas">
+            {next.map((q) => (
+              <button key={q} onClick={() => void send(q, [])}>
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
         <div ref={end} />
       </div>
 
@@ -455,7 +498,7 @@ export function Chat(props: Props) {
         onChange={change}
         onSend={send}
         onStop={() => live?.abort.abort()}
-        onBackground={(content) => props.onBackground(content, modelId)}
+        onBackground={(content) => props.onBackground(content, modelId, settings.projectId)}
         onError={props.onError}
       />
       {comparing && conversationId && (
@@ -469,9 +512,46 @@ export function Chat(props: Props) {
   )
 }
 
+/** Explica o erro em português simples, com outro modelo, e diz o que fazer a seguir. */
+function Why({ error }: { error: string }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ask = async () => {
+    setBusy(true)
+    try {
+      let out = ''
+      await stream(
+        'transform',
+        {
+          text: error,
+          instruction:
+            'Explica em português simples, em duas ou três frases, porque falhou este erro de uma app de IA e o que a pessoa pode fazer a seguir (esperar que o limite reponha, mudar de modelo, ver a ligação ou a chave). Devolve só a explicação.',
+        },
+        new AbortController().signal,
+        (event) => {
+          if (event.type === 'delta') out += event.text
+          if (event.type === 'error') throw new Error(event.message)
+        },
+      )
+      setText(out.trim())
+    } catch (e) {
+      setText(`Não consegui perceber agora: ${(e as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (text) return <div className="why"><Markdown text={text} /></div>
+  return (
+    <button className="link why" onClick={ask} disabled={busy}>
+      {busy ? 'A ver…' : 'Porque falhou?'}
+    </button>
+  )
+}
+
 const IDEAS = [
   { title: 'Criar um projeto', text: 'Faz-me um projeto: ' },
   { title: 'Gerar uma imagem', text: 'Gera uma imagem: ' },
+  { title: 'Criar um logótipo', text: 'Cria um logótipo em SVG para ' },
   { title: 'Resumir um texto', text: 'Resume este texto: ' },
   { title: 'Escrever um email', text: 'Ajuda-me a escrever um email sobre ' },
   { title: 'Explicar um conceito', text: 'Explica-me ' },

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Conversation, Message, Project, Reminder, Routine, Watch } from '../shared/types.ts'
+import type { Conversation, LogEntry, Message, Project, Reminder, Routine, Watch, WeekUsage } from '../shared/types.ts'
 import { DATA_DIR } from './config.ts'
 
 const db = new DatabaseSync(join(DATA_DIR, 'olivia.db'))
@@ -18,6 +18,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS routines (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS watches (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS actionlog (seq INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS messages_conv ON messages (conversation_id, seq);
 `)
 
@@ -79,6 +80,52 @@ export const routines = store<Routine>('routines')
 export const watches = store<Watch>('watches')
 /** E-mails de que já se avisou. */
 export const seen = store<{ id: string }>('seen')
+
+/** O que a OLIVIA fez no PC: fica guardado para a pessoa poder ver. */
+export const actionLog = {
+  add(entry: LogEntry) {
+    db.prepare('INSERT INTO actionlog (data) VALUES (?)').run(JSON.stringify(entry))
+    // Guarda só as últimas 2000.
+    db.prepare('DELETE FROM actionlog WHERE seq <= (SELECT MAX(seq) FROM actionlog) - 2000').run()
+  },
+  list: (limit = 200) =>
+    db
+      .prepare('SELECT data FROM actionlog ORDER BY seq DESC LIMIT ?')
+      .all(limit)
+      .map((r) => JSON.parse(r.data as string) as LogEntry),
+  clear: () => void db.exec('DELETE FROM actionlog'),
+}
+
+/** Segunda-feira, 00:00, da semana de uma data. */
+export function weekStart(at: number): number {
+  const d = new Date(at)
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  return d.getTime()
+}
+
+/** Pedidos e ações por semana, nas últimas `weeks` semanas (da mais antiga para a atual). */
+export function weeklyUsage(weeks = 8, now = Date.now()): WeekUsage[] {
+  const first = weekStart(now - (weeks - 1) * 7 * 86_400_000)
+  const found = new Map<number, WeekUsage>()
+  for (let i = 0; i < weeks; i++) {
+    const d = new Date(first)
+    d.setDate(d.getDate() + i * 7)
+    found.set(d.getTime(), { start: d.getTime(), prompts: 0, actions: 0 })
+  }
+  for (const row of db.prepare('SELECT data FROM messages').iterate()) {
+    const m = JSON.parse(row.data as string) as Message
+    if (m.role !== 'user') continue
+    const week = found.get(weekStart(m.createdAt))
+    if (week) week.prompts++
+  }
+  for (const row of db.prepare('SELECT data FROM actionlog').iterate()) {
+    const e = JSON.parse(row.data as string) as LogEntry
+    const week = found.get(weekStart(e.at))
+    if (week && !e.read) week.actions++
+  }
+  return [...found.values()]
+}
 
 export const messages = {
   list: (conversationId: string) =>

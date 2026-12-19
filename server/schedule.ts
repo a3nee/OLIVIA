@@ -27,7 +27,7 @@ export function nextTime(at: number, repeat: Repeat, now: number): number {
   return date.getTime()
 }
 
-export function addRoutine(name: string, prompt: string, time: string, days: number[]): Routine {
+export function addRoutine(name: string, prompt: string, time: string, days: number[], condition = ''): Routine {
   if (!name.trim() || !prompt.trim()) throw new Error('A rotina precisa de nome e de pedido.')
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('A hora tem de ser HH:MM.')
   const valid = [...new Set(days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))]
@@ -39,6 +39,7 @@ export function addRoutine(name: string, prompt: string, time: string, days: num
     days: valid.length ? valid : [0, 1, 2, 3, 4, 5, 6],
     enabled: true,
     last: '',
+    ...(condition.trim() ? { condition: condition.trim().slice(0, 200) } : {}),
   }
   routines.save(routine)
   return routine
@@ -70,7 +71,10 @@ const queue: Notice[] = []
 export const notify = (notice: Notice) => void queue.push(notice)
 export const takeNotices = () => queue.splice(0)
 
-export function tick(runRoutine: (routine: Routine) => Promise<string>, now = new Date()) {
+/** Uma rotina com condição responde «NADA» quando não há nada a dizer. */
+export const nothingToSay = (answer: string) => /^[\s*_#>]*NADA\b[\s.*_]*$/i.test(answer)
+
+export function tick(runRoutine: (routine: Routine) => Promise<string | null>, now = new Date()) {
   for (const reminder of reminders.list()) {
     if (reminder.at > now.getTime()) continue
     notify({ title: 'Lembrete', text: reminder.text })
@@ -81,7 +85,7 @@ export function tick(runRoutine: (routine: Routine) => Promise<string>, now = ne
     if (!isDue(routine, now)) continue
     routines.save({ ...routine, last: dayKey(now) })
     runRoutine(routine).then(
-      (text) => notify({ title: routine.name, text }),
+      (text) => text !== null && notify({ title: routine.name, text }),
       (e) => notify({ title: routine.name, text: `Não consegui fazer a rotina: ${e.message}` }),
     )
   }

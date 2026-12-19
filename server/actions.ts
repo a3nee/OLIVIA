@@ -4,10 +4,11 @@
  */
 import type { Repeat } from '../shared/types.ts'
 import { getKey, getSettings } from './config.ts'
-import { reminders, routines, watches } from './db.ts'
+import { actionLog, projects, reminders, routines, watches } from './db.ts'
+import { forgetFacts, listNotes, matchingFacts, saveIdea } from './memory.ts'
 import { searchDocuments } from './documents.ts'
 import * as google from './google.ts'
-import { canGenerate, generateImage } from './images.ts'
+import { canGenerate, generateImage, imageBuffer, SHAPES } from './images.ts'
 import { host } from './host.ts'
 import * as pc from './pc.ts'
 import { readDrive, searchDrive } from './drive.ts'
@@ -26,6 +27,14 @@ interface Result {
   image?: string
 }
 
+/** O que a conversa já tem à mão: a última imagem anexada e a última gerada. */
+export interface Context {
+  attached?: string
+  last?: string
+  /** Conversa privada: nada vai para a memória. */
+  private?: boolean
+}
+
 interface Action {
   help: string
   /** Traz informação que o modelo tem de ler antes de responder. */
@@ -35,9 +44,9 @@ interface Action {
   /** Traz texto escrito por outros: o que vier depois só se faz com autorização. */
   untrusted?: boolean
   /** Se devolver texto, a pessoa tem de autorizar. */
-  confirm?: (a: any) => string
+  confirm?: (a: any) => string | Promise<string>
   available?: () => boolean
-  run: (a: any) => Promise<Result | string> | Result | string
+  run: (a: any, ctx: Context) => Promise<Result | string> | Result | string
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -118,9 +127,9 @@ const ACTIONS: Record<string, Action> = {
     run: (a) => (reminders.remove(str(a.id)), 'Lembrete apagado.'),
   },
   'rotina.criar': {
-    help: '{"nome","pedido","hora":"08:00","dias":[1,2,3,4,5]} — um pedido que corre sozinho (0 = domingo)',
-    confirm: (a) => `Criar a rotina «${str(a.nome)}» às ${str(a.hora)}: ${str(a.pedido)}`,
-    run: (a) => (addRoutine(str(a.nome), str(a.pedido), str(a.hora), Array.isArray(a.dias) ? a.dias : []), 'Rotina criada.'),
+    help: '{"nome","pedido","hora":"08:00","dias":[1,2,3,4,5],"condicao":"vai chover"} — um pedido que corre sozinho (0 = domingo); com «condicao» só avisa quando ela se verificar',
+    confirm: (a) => `Criar a rotina «${str(a.nome)}» às ${str(a.hora)}: ${str(a.pedido)}${str(a.condicao) ? `\nSó avisa se: ${str(a.condicao)}` : ''}`,
+    run: (a) => (addRoutine(str(a.nome), str(a.pedido), str(a.hora), Array.isArray(a.dias) ? a.dias : [], str(a.condicao)), 'Rotina criada.'),
   },
   'rotina.listar': {
     help: '{}',
@@ -145,6 +154,36 @@ const ACTIONS: Record<string, Action> = {
     run: () => watches.list().map((w) => `id=${w.id} (${w.hours} h${w.enabled ? '' : ', parada'}) ${w.what}`).join('\n') || 'Não estou a vigiar nada.',
   },
   'vigia.apagar': { help: '{"id"}', run: (a) => (watches.remove(str(a.id)), 'Deixei de vigiar.') },
+  'nota.guardar': {
+    help: '{"titulo":"Título curto","texto":"a ideia ou nota, completa"} — guarda uma ideia ou nota numa nota datada da vault (quando disserem «guarda esta ideia», «anota isto»)',
+    available: () => Boolean(getSettings().vaultPath),
+    run: async (a, ctx) => {
+      if (ctx.private) throw new Error('Esta conversa é privada: não guardo nada na vault.')
+      const text = `Guardada em «${await saveIdea(getSettings(), str(a.titulo), str(a.texto))}».`
+      return { text, show: `_${text}_` }
+    },
+  },
+  'memoria.esquecer': {
+    help: '{"sobre":"palavras do facto"} — apaga da memória os factos que falam disso (quando disserem «esquece o que te disse sobre…»); a pessoa vê o que vai ser apagado e confirma',
+    available: () => Boolean(getSettings().vaultPath),
+    confirm: async (a) => {
+      const found = matchingFacts(await listNotes(getSettings(), projects.list()), str(a.sobre))
+      return found.length ? `Esquecer:\n${found.map((f) => f.line).join('\n')}` : ''
+    },
+    run: async (a, ctx) => {
+      if (ctx.private) throw new Error('Esta conversa é privada: não mexo na memória.')
+      const gone = await forgetFacts(getSettings(), projects.list(), str(a.sobre))
+      const text = gone.length ? `Esqueci ${gone.length === 1 ? '1 facto' : `${gone.length} factos`}.` : 'Não encontrei nada na memória sobre isso.'
+      return { text, show: `_${text}_` }
+    },
+  },
+  'vault.procurar': {
+    help: '{"pesquisa"} — procura nas notas da vault (Obsidian) da pessoa. Na resposta cita sempre a nota de onde vem cada coisa, assim: [[nome da nota]]',
+    read: true,
+    untrusted: true,
+    available: () => Boolean(getSettings().vaultPath),
+    run: (a) => searchDocuments(getSettings().vaultPath, str(a.pesquisa)),
+  },
   'copiado.ver': {
     help: '{} — o que a pessoa copiou (texto ou imagem), para «traduz o que copiei», «responde a isto»',
     read: true,
@@ -162,11 +201,20 @@ const ACTIONS: Record<string, Action> = {
     run: (a) => (host.writeClipboard!(str(a.texto)), 'Copiado, podes colar.'),
   },
   'imagem.gerar': {
-    help: '{"descricao":"descrição detalhada em inglês","formato":"quadrado"|"horizontal"|"vertical"} — cria uma imagem',
+    help: `{"descricao":"descrição detalhada em inglês","formato":"${SHAPES.join('"|"')}","variacoes":1 a 4,"partir_de":"ultima"|"anexo"} — cria uma imagem. «retrato» é 4:5 (Instagram), «vertical» 9:16 (reels), «banner» 3:1. Para EDITAR a imagem que acabaste de fazer ou uma que a pessoa anexou (mudar algo, tirar o fundo, outro estilo) usa partir_de e descreve só a mudança (para tirar o fundo: "remove the background, keep only the subject on a transparent background"). Cada variação gasta uma imagem do limite diário, por isso só mais de 1 se a pessoa pedir várias`,
     available: canGenerate,
-    run: async (a) => {
-      const { url, by } = await generateImage(str(a.descricao), str(a.formato))
-      return { text: `Imagem criada com ${by}.`, show: `![Imagem gerada](${url})` }
+    run: async (a, ctx) => {
+      const from = str(a.partir_de)
+      const source = from === 'anexo' ? ctx.attached : from ? ctx.last : undefined
+      if (from && !source) throw new Error(from === 'anexo' ? 'Não há nenhuma imagem anexada nesta conversa.' : 'Ainda não há nenhuma imagem gerada nesta conversa.')
+      const shape = str(a.formato)
+      const { urls, by } = await generateImage(str(a.descricao), shape, {
+        references: source ? [await imageBuffer(source)] : [],
+        variations: Number(a.variacoes) || 1,
+      })
+      ctx.last = urls.at(-1)
+      const what = urls.length > 1 ? `${urls.length} imagens criadas (gastaram ${urls.length} do limite)` : source ? 'Imagem editada' : 'Imagem criada'
+      return { text: `${what} com ${by}.`, show: urls.map((u) => `![Imagem gerada](${u})`).join(' ') }
     },
   },
   'pc.abrir': { help: '{"app":"Spotify"} — abre uma aplicação instalada', available: pcOn, run: (a) => pc.openApp(str(a.app)) },
@@ -178,6 +226,34 @@ const ACTIONS: Record<string, Action> = {
     run: (a) => pc.openSite(str(a.url)),
   },
   'pc.som': { help: '{"comando":"subir"|"descer"|"silenciar"|"pausa"|"seguinte"|"anterior"}', available: pcOn, run: (a) => pc.mediaKey(str(a.comando)) },
+  'pc.processos': {
+    help: '{} — o que mais pesa no PC agora (memória, processador, programas); para «porque está o PC lento?»',
+    read: true,
+    untrusted: true,
+    available: pcOn,
+    run: () => pc.busiest(),
+  },
+  'pc.transferencias': {
+    help: '{} — lista os ficheiros soltos da pasta Transferências (nome, tamanho, idade)',
+    read: true,
+    untrusted: true,
+    available: pcOn,
+    run: () => pc.listFiles(pc.downloadsDir()),
+  },
+  'pc.arrumar': {
+    help: '{"mover":[{"ficheiro":"fatura.pdf","pasta":"Faturas"}]} — move ficheiros da pasta Transferências para subpastas dela (nunca apaga nem sobrepõe); a pessoa vê a lista e confirma',
+    available: pcOn,
+    confirm: (a) => {
+      const plan = pc.planMoves(pc.downloadsDir(), Array.isArray(a.mover) ? a.mover : [])
+      return plan.length ? `Arrumar Transferências:\n${plan.map((p) => p.line).join('\n')}` : ''
+    },
+    run: (a) => {
+      const plan = pc.planMoves(pc.downloadsDir(), Array.isArray(a.mover) ? a.mover : [])
+      if (!plan.length) throw new Error('Não há nada válido para mover.')
+      const text = pc.moveFiles(plan)
+      return { text, show: `_${text}_` }
+    },
+  },
   'pc.bloquear': { help: '{} — bloqueia o computador', available: pcOn, run: () => pc.lock() },
   'ecra.ver': {
     help: '{} — vê o que está no ecrã agora (só quando pedirem)',
@@ -250,6 +326,9 @@ const PLUGINS: Record<string, string> = {
   whatsapp: 'whatsapp',
   skill: 'skills',
   imagem: 'imagens',
+  nota: 'notas',
+  memoria: 'notas',
+  vault: 'notas',
 }
 
 export const pluginOn = (plugin: string) => !getSettings().assistant.disabledPlugins.includes(plugin)
@@ -307,6 +386,7 @@ export async function runAction(
   approve: (tool: string, detail: string) => Promise<boolean>,
   /** Chamado mesmo antes de a ação correr, já depois de qualquer autorização. */
   onStart?: (name: string) => void,
+  ctx: Context = {},
 ) {
   const name = str(call?.acao)
   const action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : undefined
@@ -321,12 +401,25 @@ export async function runAction(
   try {
     if (!action || !allowed(name, source)) throw new Error(`A ação «${name}» não está disponível.`)
     // Depois de ler texto de outros, tudo o que mude alguma coisa é confirmado.
-    const ask = action.confirm?.(call) || (tainted && !action.read ? JSON.stringify(call) : '')
+    const ask = (await action.confirm?.(call)) || (tainted && !action.read ? JSON.stringify(call) : '')
     if (ask && !(await approve(name, ask))) throw new Error('A pessoa não autorizou.')
     onStart?.(name)
-    const result = await action.run(call)
+    const result = await action.run(call, ctx)
+    record(name, source, true, base.read, call)
     return { ...base, ok: true, ...(typeof result === 'string' ? { text: result } : result) }
   } catch (e) {
+    record(name, source, false, base.read, call)
     return { ...base, ok: false, text: (e as Error).message }
+  }
+}
+
+/** Fica no registo, sem as chaves e sem textos compridos. */
+function record(name: string, source: Source, ok: boolean, read: boolean, call: any) {
+  if (!name || ACTIONS[name]?.guide) return
+  const { acao: _, ...args } = call ?? {}
+  try {
+    actionLog.add({ at: Date.now(), source, name, ok, read, detail: JSON.stringify(args).slice(0, 220) })
+  } catch (e) {
+    console.warn('Não consegui registar a ação:', (e as Error).message)
   }
 }

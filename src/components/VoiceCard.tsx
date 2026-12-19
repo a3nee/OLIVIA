@@ -84,6 +84,21 @@ export function VoiceCard({ settings, save, onChange, onError }: Props) {
         />
       </label>
     </section>
+
+    <h3>Vocabulário</h3>
+    <section className="card">
+      <small className="hint">
+        Nomes e termos que o ditado e a voz costumam errar. Uma linha cada: escreve só a palavra certa (ex.: Prospetor) e a OLIVIA
+        corrige o que soar parecido, ou usa «ouvido = certo» (ex.: prospeitor = Prospetor).
+      </small>
+      <textarea
+        rows={5}
+        aria-label="Vocabulário"
+        placeholder={'Prospetor\nSafe Guard\nolivia = OLIVIA'}
+        defaultValue={settings.vocabulary ?? ''}
+        onBlur={(e) => save({ ...settings, vocabulary: e.target.value })}
+      />
+    </section>
     </>
   )
 }

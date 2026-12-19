@@ -1,5 +1,5 @@
 /** A janela rápida (Ctrl+Alt+K) e o texto selecionado noutro programa (Ctrl+Alt+L). */
-import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, screen } from 'electron'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -144,8 +144,6 @@ export function startQuick(origin: string, openInMain: (conversationId: string) 
     }
   })
 
-  globalShortcut.register('Control+Alt+K', ask)
-  if (process.platform === 'win32') globalShortcut.register('Control+Alt+L', () => void selection())
   // Para os testes, que não podem carregar em atalhos globais.
   if (process.env.OLIVIA_TEST) {
     app.on('olivia-test-ask' as any, ask)
@@ -153,4 +151,6 @@ export function startQuick(origin: string, openInMain: (conversationId: string) 
   }
   // A janela escondida não pode impedir a app de fechar.
   app.on('before-quit', () => win?.destroy())
+  // Quem chama regista as teclas (podem ser mudadas nas Definições).
+  return { ask, selection: () => void selection() }
 }

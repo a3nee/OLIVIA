@@ -60,6 +60,9 @@ export function toTurns(history: Message[]): Turn[] {
     .map((m) => ({ role: m.role, content: withAttachments(m) }))
 }
 
+/** A última imagem que a OLIVIA gerou nesta conversa, para a poder editar. */
+const lastGenerated = (history: Message[]) => history.filter((m) => m.role === 'assistant').flatMap((m) => [...m.content.matchAll(/\(\/api\/images\/[\w-]+\.(?:jpg|png)\)/g)].map((x) => x[0].slice(1, -1))).at(-1)
+
 /** Imagens das últimas três mensagens, para se poder continuar a perguntar sobre elas. */
 const recentImages = (history: Message[]) =>
   history
@@ -185,7 +188,7 @@ export async function send(
         emit({ type: 'route', label: modelLabel })
       }
 
-      const useMemory = conversation.useMemory && provider.allowMemory && Boolean(settings.vaultPath)
+      const useMemory = conversation.useMemory && !conversation.private && provider.allowMemory && Boolean(settings.vaultPath)
       autoMemory = useMemory && settings.autoMemory
       const memory = useMemory ? await loadMemory(settings, project) : ''
       /**
@@ -303,10 +306,11 @@ export async function send(
           continue
         }
         const results = []
+        const ctx = { attached: recentImages(history).at(-1), last: lastGenerated(history), private: conversation.private }
         for (const call of calls.slice(0, 8)) {
           const done = await runAction(call, source, tainted, approve, (name) => {
-            if (name === 'imagem.gerar') emit({ type: 'generating', shape: String(call.formato ?? 'quadrado') })
-          })
+            if (name === 'imagem.gerar') emit({ type: 'generating', shape: String(call.formato ?? 'quadrado'), count: Math.min(4, Math.max(1, Number(call.variacoes) || 1)) })
+          }, ctx)
           tainted ||= done.untrusted
           results.push(done)
           const note = `${done.ok ? '✓' : '✗'} ${done.name}${done.read ? '' : `: ${done.text}`}`
@@ -315,6 +319,10 @@ export async function send(
           if (done.show) say(`\n\n${done.show}`)
           if (!done.ok && !done.read) say(`\n\nNão consegui: ${done.text}`)
           if (done.name === 'imagem.gerar') emit({ type: 'generating', shape: null })
+        }
+        // Se o modelo só escreveu o bloco, a pessoa fica sem saber o que aconteceu.
+        if (!results.some((r) => r.read) && !extractActions(text).visible.trim()) {
+          for (const r of results) if (r.ok && !r.show) say(`\n\n${r.text}`)
         }
         if (!results.some((r) => r.read) || round >= 4 || signal.aborted) break
         // O modelo lê o que pediu e responde.

@@ -129,3 +129,44 @@ export async function saveNote(settings: Settings, note: MemoryNote) {
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, note.content)
 }
+
+const plainText = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Guarda uma ideia como nota datada, na pasta Ideias ao lado da memória. */
+export async function saveIdea(settings: Settings, title: string, text: string) {
+  if (!settings.vaultPath) throw new Error('Define a pasta da vault nas Definições.')
+  if (!text.trim()) throw new Error('Falta o texto da ideia.')
+  const date = new Date().toLocaleDateString('sv-SE')
+  const name = `${date} ${safeName(title || text.split('\n')[0].slice(0, 50))}.md`
+  const file = inVault(settings.vaultPath, baseFolder(settings), 'Ideias', name)
+  await mkdir(dirname(file), { recursive: true })
+  await writeFile(file, `# ${title || 'Ideia'}\n\n${text.trim()}\n\n— guardada em ${date}\n`, { flag: 'wx' }).catch(async (e) => {
+    if (e.code !== 'EEXIST') throw e
+    await appendFile(file, `\n${text.trim()}\n`)
+  })
+  return relative(settings.vaultPath, file).replaceAll('\\', '/')
+}
+
+/** As linhas de factos (- data — facto) que falam do assunto: têm todas as palavras dele. */
+export function matchingFacts(notes: MemoryNote[], about: string) {
+  const words = [...new Set(plainText(about).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2))]
+  if (!words.length) return []
+  return notes.flatMap((note) =>
+    note.content
+      .split(/\r?\n/)
+      .filter((line) => /^- /.test(line) && words.every((w) => plainText(line).includes(w)))
+      .map((line) => ({ note: note.name, line })),
+  )
+}
+
+/** Tira dos factos o que a pessoa pediu para esquecer. Devolve as linhas apagadas. */
+export async function forgetFacts(settings: Settings, projects: Project[], about: string) {
+  const notes = await listNotes(settings, projects)
+  const found = matchingFacts(notes, about)
+  for (const note of notes) {
+    const gone = new Set(found.filter((f) => f.note === note.name).map((f) => f.line))
+    if (!gone.size) continue
+    await saveNote(settings, { name: note.name, content: note.content.split(/\r?\n/).filter((l) => !gone.has(l)).join('\n') })
+  }
+  return found.map((f) => f.line)
+}
