@@ -2,13 +2,17 @@ import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut,
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startUpdates } from './updates.ts'
-import { startQuick } from './quick.ts'
+import { powershell, startQuick } from './quick.ts'
+import { startOverlays } from './overlay.ts'
 import { accelerator, resolveShortcuts, SHORTCUTS } from '../shared/shortcuts.ts'
 
 let window: BrowserWindow | undefined
 let origin = ''
 let tray: Tray | undefined
 let quitting = false
+let overlays: ReturnType<typeof startOverlays> | undefined
+/** Aberta pelo Windows ao arrancar (e não pela pessoa). */
+const atLogin = process.argv.includes('--hidden')
 
 async function startBackend() {
   process.env.OLIVIA_DATA ??= join(app.getPath('userData'), 'data')
@@ -17,6 +21,7 @@ async function startBackend() {
   const { stopPxpipe } = await import('../server/pxpipe.ts')
   const { host } = await import('../server/host.ts')
   host.captureScreen = captureScreen
+  if (process.platform === 'win32') host.captureWindow = captureWindow
   host.readClipboard = readClipboard
   host.writeClipboard = (text) => void clipboard.writeText(text)
   // Só a app instalada: em desenvolvimento ficaria o Electron a arrancar com o Windows.
@@ -53,13 +58,34 @@ async function captureScreen() {
   return `data:image/jpeg;base64,${source.thumbnail.toJPEG(80).toString('base64')}`
 }
 
+/** A janela de outro programa que está à frente, só ela. Sem nenhuma, o ecrã inteiro. */
+async function captureWindow() {
+  const [handle = '', ...rest] = (
+    await powershell(`
+$w = [Olivia.Win]::GetForegroundWindow()
+$w.ToInt64()
+(Get-Process | Where-Object { $_.MainWindowHandle -eq $w } | Select-Object -First 1).MainWindowTitle`)
+  ).split(/\r?\n/)
+  const title = rest.join(' ').trim()
+  const own = BrowserWindow.getAllWindows().map((w) => w.getNativeWindowHandle().readBigUInt64LE(0).toString())
+  if (/^\d+$/.test(handle) && handle !== '0' && !own.includes(handle)) {
+    const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1920, height: 1200 } })
+    // No Windows o id de uma janela é «window:<handle>:0».
+    const source = sources.find((s) => s.id.split(':')[1] === handle)
+    if (source && !source.thumbnail.isEmpty()) return { image: `data:image/jpeg;base64,${source.thumbnail.toJPEG(85).toString('base64')}`, title: title || source.name }
+  }
+  return { image: await captureScreen(), title: 'ecrã inteiro (não havia outra janela à frente)' }
+}
+
 /** Um ponto no canto do ecrã que mostra se está a ouvir, a pensar ou a falar. */
 let mini: BrowserWindow | undefined
 let voiceState = 'off'
 const COLORS: Record<string, string> = { starting: '#555', listening: '#888', awake: '#4ade80', thinking: '#facc15', speaking: '#60a5fa' }
 
 function updateMini() {
-  const wanted = voiceState !== 'off' && !window?.isFocused()
+  overlays?.voice()
+  // Quando a bolha do topo está à vista, o ponto não faz falta.
+  const wanted = voiceState !== 'off' && !window?.isFocused() && !overlays?.bubbleShown()
   if (!wanted) return mini?.hide()
   if (!mini || mini.isDestroyed()) {
     const { x, y, width, height } = screen.getPrimaryDisplay().workArea
@@ -97,10 +123,16 @@ ipcMain.on('theme', (event, light) => {
   window.setTitleBarOverlay({ color, symbolColor: light === true ? '#000000' : '#ffffff', height: 47 })
 })
 
-ipcMain.on('voice-state', (event, state) => {
-  if (new URL(event.senderFrame!.url).origin !== origin) return
+ipcMain.on('voice-state', (event, state, heard) => {
+  if (new URL(event.senderFrame!.url).origin !== origin || event.sender !== window?.webContents) return
   voiceState = String(state)
+  overlays?.voice(voiceState, typeof heard === 'string' ? heard.slice(0, 200) : '')
   updateMini()
+})
+
+ipcMain.on('voice-level', (event, level) => {
+  if (event.sender !== window?.webContents || typeof level !== 'number') return
+  overlays?.level(Math.max(0, Math.min(1, level)))
 })
 
 function openExternal(url: string) {
@@ -176,7 +208,14 @@ function createWindow() {
   void window.loadURL(origin)
 }
 
-function showWindow() {
+function showWindow(view?: 'today') {
+  if (view) {
+    if (!window) createWindow()
+    const target = window!
+    const send = () => target.webContents.send('open-today')
+    if (target.webContents.isLoading()) target.webContents.once('did-finish-load', send)
+    else send()
+  }
   if (!window) return createWindow()
   if (window.isMinimized()) window.restore()
   window.show()
@@ -188,12 +227,13 @@ function createTray() {
   tray.setToolTip('OLIVIA')
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Abrir OLIVIA', click: showWindow },
+      { label: 'Abrir OLIVIA', click: () => showWindow() },
+      { label: 'Resumo do dia', click: () => overlays?.briefing() },
       { type: 'separator' },
       { label: 'Sair', click: () => app.quit() },
     ]),
   )
-  tray.on('click', showWindow)
+  tray.on('click', () => showWindow())
 }
 
 ipcMain.handle('show-window', (event) => {
@@ -209,7 +249,7 @@ ipcMain.handle('pick-folder', async (event) => {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', showWindow)
+  app.on('second-instance', () => showWindow())
   app.on('before-quit', () => (quitting = true))
   app.on('will-quit', () => globalShortcut.unregisterAll())
 
@@ -220,7 +260,14 @@ if (!app.requestSingleInstanceLock()) {
       Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'editMenu' }, { role: 'viewMenu' }]))
       await startBackend()
       createWindow()
+      overlays = startOverlays(origin, { mainFocused: () => Boolean(window?.isFocused()), openMain: showWindow })
+      app.on('before-quit', () => overlays?.destroy())
       createTray()
+      {
+        const { getSettings } = await import('../server/config.ts')
+        // Ao ligar o PC: o resumo do dia no topo do ecrã (OLIVIA_BRIEFING=1 para o ver noutras alturas).
+        if ((atLogin && getSettings().assistant.briefing) || process.env.OLIVIA_BRIEFING) setTimeout(() => overlays?.briefing(), 2500)
+      }
       startUpdates()
       const quick = startQuick(origin, (id) => {
         showWindow()

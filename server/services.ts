@@ -7,6 +7,31 @@ async function get(url: string, init: RequestInit = {}): Promise<any> {
   return res.json()
 }
 
+/** O tempo de hoje, em números, para o resumo do dia. */
+export async function weatherToday(place: string) {
+  const geo = await get(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name: place, count: '1', language: 'pt' })}`)
+  const found = geo.results?.[0]
+  if (!found) throw new Error(`Não encontrei «${place}».`)
+  const query = new URLSearchParams({
+    latitude: String(found.latitude),
+    longitude: String(found.longitude),
+    current: 'temperature_2m,apparent_temperature,weather_code',
+    daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+    timezone: 'auto',
+    forecast_days: '1',
+  })
+  const data = await get(`https://api.open-meteo.com/v1/forecast?${query}`)
+  return {
+    place: String(found.name),
+    now: Math.round(data.current.temperature_2m),
+    feels: Math.round(data.current.apparent_temperature),
+    code: Number(data.current.weather_code),
+    min: Math.round(data.daily.temperature_2m_min[0]),
+    max: Math.round(data.daily.temperature_2m_max[0]),
+    rain: Number(data.daily.precipitation_probability_max[0] ?? 0),
+  }
+}
+
 /** Open-Meteo: gratuito e sem chave. */
 export async function weather(place: string) {
   if (!place.trim()) throw new Error('Falta o nome da localidade.')

@@ -180,6 +180,23 @@ export async function listEvents(from: Date, to: Date) {
   return items.map((e: any) => `${when(e.start)} — ${e.summary ?? '(sem título)'}${e.location ? ` (${e.location})` : ''}`).join('\n')
 }
 
+/** Os eventos de um período, em partes, para o resumo do dia. */
+export async function eventItems(from: Date, to: Date) {
+  const query = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '20' })
+  const { items = [] } = await call(`${EVENTS}?${query}`)
+  return (items as any[]).map((e) => ({
+    start: e.start?.dateTime ? new Date(e.start.dateTime).getTime() : null,
+    title: String(e.summary ?? '(sem título)'),
+    place: String(e.location ?? ''),
+  }))
+}
+
+/** Quantos e-mails por ler há na caixa de entrada. */
+export async function unreadCount() {
+  const { resultSizeEstimate = 0 } = await call(`${MAIL}?${new URLSearchParams({ q: 'in:inbox is:unread', maxResults: '1' })}`)
+  return Number(resultSizeEstimate)
+}
+
 export async function createEvent(title: string, start: Date, end: Date, place = '') {
   await call(EVENTS, {
     method: 'POST',

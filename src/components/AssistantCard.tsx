@@ -69,6 +69,11 @@ export function AssistantCard({ settings, save, onError, section }: Props) {
           <input type="checkbox" checked={assistant.startup} onChange={(e) => patch({ startup: e.target.checked })} />
           Arrancar com o Windows, escondida junto ao relógio
         </label>
+        <label className="check">
+          <input type="checkbox" checked={assistant.briefing} onChange={(e) => patch({ briefing: e.target.checked })} />
+          Mostrar o resumo do dia no topo do ecrã quando o PC arranca
+        </label>
+        <small className="hint">Também o podes abrir quando quiseres no ícone junto ao relógio → Resumo do dia.</small>
       </section>
         </>
       )}

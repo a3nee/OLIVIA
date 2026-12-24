@@ -90,6 +90,9 @@ export function App() {
     return () => clearInterval(timer)
   }, [reload])
 
+  // O resumo do dia (no topo do ecrã) pede para abrir o Hoje.
+  useEffect(() => window.olivia?.onOpenToday?.(() => setView({ kind: 'today' })), [])
+
   // A janela rápida pede para abrir aqui uma conversa.
   useEffect(
     () =>

@@ -3,7 +3,34 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('olivia', {
   show: () => ipcRenderer.invoke('show-window'),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
-  voiceState: (state) => ipcRenderer.send('voice-state', state),
+  voiceState: (state, heard) => ipcRenderer.send('voice-state', state, heard),
+  voiceLevel: (level) => ipcRenderer.send('voice-level', level),
+  onOpenToday: (listener) => {
+    const handler = () => listener()
+    ipcRenderer.on('open-today', handler)
+    return () => ipcRenderer.off('open-today', handler)
+  },
+  overlay: {
+    size: (height) => ipcRenderer.send('overlay-size', height),
+    bubbleClick: () => ipcRenderer.send('bubble-click'),
+    closeBriefing: () => ipcRenderer.send('briefing-close'),
+    openToday: () => ipcRenderer.send('briefing-open'),
+    onBubble: (listener) => {
+      const handler = (_event, payload) => listener(payload)
+      ipcRenderer.on('bubble', handler)
+      return () => ipcRenderer.off('bubble', handler)
+    },
+    onLevel: (listener) => {
+      const handler = (_event, level) => listener(level)
+      ipcRenderer.on('bubble-level', handler)
+      return () => ipcRenderer.off('bubble-level', handler)
+    },
+    onReload: (listener) => {
+      const handler = () => listener()
+      ipcRenderer.on('briefing-reload', handler)
+      return () => ipcRenderer.off('briefing-reload', handler)
+    },
+  },
   theme: (light) => ipcRenderer.send('theme', light),
   onListen: (listener) => {
     const handler = () => listener()

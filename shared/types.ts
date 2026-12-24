@@ -103,6 +103,8 @@ export interface AssistantSettings {
   phone: boolean
   /** Abrir escondida junto ao relógio quando o Windows arranca. */
   startup: boolean
+  /** Mostrar o resumo do dia no topo do ecrã quando o Windows arranca. */
+  briefing: boolean
   /** Endereços, domínios ou nomes cujos e-mails valem um aviso. */
   importantSenders: string
   /** Capacidades desligadas na página Plugins. */
@@ -185,6 +187,15 @@ export interface Today {
   weather: TodayPart<string>
   reminders: Reminder[]
   routines: Routine[]
+}
+
+/** O resumo do dia: cada parte é null quando não está ligada ou falhou. */
+export interface Briefing {
+  weather: { place: string; now: number; feels: number; code: number; min: number; max: number; rain: number } | null
+  events: { time: string; title: string; place: string; past: boolean }[] | null
+  unread: number | null
+  reminders: { time: string; text: string }[]
+  routines: { time: string; text: string }[]
 }
 
 export interface UsageWindow {

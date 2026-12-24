@@ -6,7 +6,18 @@ declare global {
     olivia?: {
       show: () => Promise<void>
       pickFolder: () => Promise<string | null>
-      voiceState: (state: string) => void
+      voiceState: (state: string, heard?: string) => void
+      voiceLevel?: (level: number) => void
+      onOpenToday?: (listener: () => void) => () => void
+      overlay?: {
+        size: (height: number) => void
+        bubbleClick: () => void
+        closeBriefing: () => void
+        openToday: () => void
+        onBubble: (listener: (payload: { state: string; heard: string }) => void) => () => void
+        onLevel: (listener: (level: number) => void) => () => void
+        onReload: (listener: () => void) => () => void
+      }
       theme: (light: boolean) => void
       onListen: (listener: () => void) => () => void
       onOpenConversation?: (listener: (id: string) => void) => () => void

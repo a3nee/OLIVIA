@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api.ts'
 import { createSegmenter } from './segmenter.ts'
-import { createSpeaker, stopSpeaking, type Speaker } from './speech.ts'
+import { createSpeaker, speakingLevel, stopSpeaking, type Speaker } from './speech.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
 import type { VadReply } from './vad.worker.ts'
 import { isDismissal, isInterruption, matchWake, seemsUnfinished } from './wake.ts'
@@ -179,14 +179,13 @@ export function useVoiceMode(
         if (command && !isDismissal(command)) next = command
         return
       }
+      // Na app de PC a janela não salta para a frente: aparece a bolha no topo do ecrã.
       if (!command) {
         beep()
-        void window.olivia?.show()
         return wake()
       }
       reset()
       if (isDismissal(command)) return
-      void window.olivia?.show()
       run(command)
     }
 
@@ -272,7 +271,17 @@ export function useVoiceMode(
     }
   }, [enabled])
 
-  useEffect(() => window.olivia?.voiceState(state), [state])
+  useEffect(() => window.olivia?.voiceState(state, heard), [state, heard])
+
+  // Enquanto fala, o volume vai para a bolha, para o logótipo mexer com a voz.
+  useEffect(() => {
+    if (state !== 'speaking' || !window.olivia?.voiceLevel) return
+    const timer = setInterval(() => window.olivia!.voiceLevel!(speakingLevel()), 50)
+    return () => {
+      clearInterval(timer)
+      window.olivia?.voiceLevel?.(0)
+    }
+  }, [state])
 
   return { enabled, state, heard, percent, toggle: () => setEnabled((on) => !on), interrupt: stopSpeaking, continuous, toggleContinuous: () => setContinuous((on) => !on) }
 }

@@ -22,6 +22,7 @@ import { followups, opinion, transform } from './aside.ts'
 import { previewUrl } from './preview.ts'
 import { runningTasks, startTask } from './tasks.ts'
 import { today } from './today.ts'
+import { briefing } from './briefing.ts'
 import { azureSpeech, synthesize } from './tts.ts'
 import { findCli } from './providers/process.ts'
 import { listRemoteModels } from './providers/openai.ts'
@@ -171,6 +172,10 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
 
   if (resource === 'today' && method === 'GET') {
     return json(res, await today((new URL(req.url!, 'http://localhost').searchParams.get('local') ?? '').slice(0, 100)))
+  }
+
+  if (resource === 'briefing' && method === 'GET') {
+    return json(res, await briefing((new URL(req.url!, 'http://localhost').searchParams.get('local') ?? '').slice(0, 100)))
   }
 
   if (resource === 'tasks') {

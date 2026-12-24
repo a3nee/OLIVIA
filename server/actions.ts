@@ -256,11 +256,21 @@ const ACTIONS: Record<string, Action> = {
   },
   'pc.bloquear': { help: '{} — bloqueia o computador', available: pcOn, run: () => pc.lock() },
   'ecra.ver': {
-    help: '{} — vê o que está no ecrã agora (só quando pedirem)',
+    help: '{} — vê o ecrã inteiro agora (só quando pedirem: «vê o meu ecrã», «o que tenho no ecrã»)',
     read: true,
     untrusted: true,
     available: () => Boolean(host.captureScreen),
     run: async () => ({ text: 'Segue em anexo a imagem do ecrã.', image: await host.captureScreen!() }),
+  },
+  'ecra.janela': {
+    help: '{} — vê só a janela em que a pessoa está (só quando pedirem: «vê esta janela», «olha para isto», «o que achas disto que tenho aberto»)',
+    read: true,
+    untrusted: true,
+    available: () => Boolean(host.captureWindow),
+    run: async () => {
+      const { image, title } = await host.captureWindow!()
+      return { text: `Segue em anexo a imagem da janela${title ? ` «${title}»` : ''}.`, image }
+    },
   },
   'documentos.procurar': {
     help: '{"pesquisa"} — procura nos documentos da pessoa (PDF, Word, texto)',

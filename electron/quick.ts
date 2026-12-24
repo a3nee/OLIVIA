@@ -11,7 +11,7 @@ const WIN32 = `Add-Type -Namespace Olivia -Name Win -MemberDefinition '
 [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);'
 $s = New-Object -ComObject WScript.Shell
 `
-const powershell = async (script: string) =>
+export const powershell = async (script: string) =>
   (
     await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WIN32 + script, 'utf16le').toString('base64')], {
       windowsHide: true,

@@ -6,6 +6,36 @@ import { speakable } from './speakable.ts'
  */
 let stop: (() => void) | undefined
 
+/** Mede o volume da voz enquanto fala, para o logótipo da bolha mexer com ela. */
+let meter: { context: AudioContext; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer> } | undefined
+
+function measure(audio: HTMLAudioElement) {
+  try {
+    if (!meter) {
+      const context = new AudioContext()
+      const analyser = context.createAnalyser()
+      analyser.fftSize = 512
+      analyser.connect(context.destination)
+      meter = { context, analyser, data: new Uint8Array(analyser.fftSize) }
+    }
+    void meter.context.resume()
+    // Sem o contexto a correr o som passaria por ele e ficaria mudo: aí toca sem medir.
+    if (meter.context.state !== 'running') return
+    meter.context.createMediaElementSource(audio).connect(meter.analyser)
+  } catch {
+    // Medir é um extra: a voz toca na mesma.
+  }
+}
+
+/** O volume da fala agora, de 0 a 1. */
+export function speakingLevel() {
+  if (!meter || meter.context.state !== 'running') return 0
+  meter.analyser.getByteTimeDomainData(meter.data)
+  let sum = 0
+  for (const v of meter.data) sum += ((v - 128) / 128) ** 2
+  return Math.min(1, Math.sqrt(sum / meter.data.length) * 4)
+}
+
 /** Onde acaba a última frase completa. Não corta abreviaturas nem blocos de código. */
 export function sentenceEnd(markdown: string) {
   let end = 0
@@ -82,6 +112,7 @@ export function createSpeaker(onEnd: () => void, onStart?: (said: () => string) 
     const url = URL.createObjectURL(blob)
     try {
       audio = new Audio(url)
+      measure(audio)
       const ended = new Promise((resolve, reject) => {
         audio!.onended = resolve
         audio!.onpause = resolve
