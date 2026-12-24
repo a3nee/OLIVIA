@@ -229,6 +229,7 @@ const ACTIONS: Record<string, Action> = {
       })
       ctx.last = urls.at(-1)
       const what = urls.length > 1 ? `${urls.length} imagens criadas (gastaram ${urls.length} do limite)` : source ? 'Imagem editada' : 'Imagem criada'
+      host.showCard?.({ kind: 'image', title: what.replace(/ \(.*\)$/, ''), urls })
       return { text: `${what} com ${by}.`, show: urls.map((u) => `![Imagem gerada](${u})`).join(' ') }
     },
   },
@@ -524,7 +525,25 @@ const TOASTS: Record<string, (a: any) => { title: string; text: string }> = {
   'calendario.criar': (a) => ({ title: 'Evento criado', text: `${str(a.titulo)} · ${when(parseDate(a.inicio).getTime())}` }),
   'email.enviar': (a) => ({ title: 'E-mail enviado', text: `Para ${str(a.para)}: ${str(a.assunto)}` }),
   'nota.guardar': () => ({ title: 'Guardado', text: 'Ficou nas tuas notas.' }),
-  'pc.abrir': (a) => ({ title: 'A abrir', text: str(a.app) }),
+  'pc.abrir': (a) => ({ title: `${str(a.app)} aberto`, text: '' }),
+  'pc.site': (a) => ({ title: `${siteName(str(a.url))} aberto`, text: '' }),
+  'youtube.procurar': (a) => ({ title: 'YouTube aberto', text: str(a.pesquisa) }),
+  'spotify.procurar': (a) => ({ title: 'Spotify aberto', text: str(a.pesquisa) }),
+  'maps.abrir': () => ({ title: 'Google Maps aberto', text: '' }),
+  'whatsapp.preparar': () => ({ title: 'WhatsApp pronto', text: 'A mensagem está escrita: és tu que a envias.' }),
+}
+
+/** «https://www.google.com/…» → «Google». */
+export function siteName(url: string) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '')
+    const parts = host.split('.')
+    // «google.co.uk»: o nome é o que vem antes do domínio de dois níveis.
+    const name = (parts.length > 2 && parts.at(-2)!.length <= 3 ? parts.at(-3) : parts.at(-2)) ?? host
+    return name.charAt(0).toUpperCase() + name.slice(1)
+  } catch {
+    return 'Página'
+  }
 }
 
 /** Fica no registo, sem as chaves e sem textos compridos. */

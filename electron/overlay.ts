@@ -1,19 +1,24 @@
 /**
- * O que a OLIVIA mostra por cima dos outros programas, no topo do ecrã:
- * a bolha com o logótipo quando é chamada noutra janela, e o resumo do dia ao arrancar.
+ * O que a OLIVIA mostra por cima dos outros programas: a ilha no topo do ecrã (voz, confirmações,
+ * tempo, agenda, temporizadores, avisos, autorizações, resumo do dia) e o contorno à volta do ecrã
+ * quando olha para ele.
  */
 import { BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'node:path'
 import type { Card } from '../shared/types.ts'
 
-/** Estados da voz em que a bolha aparece. */
+/** Estados da voz em que a ilha aparece. */
 const SHOWN = new Set(['awake', 'thinking', 'speaking'])
-const BUBBLE = { width: 340, height: 210 }
-const BRIEFING_WIDTH = 820
-const CARDS_WIDTH = 400
+/** Do tamanho da maior coisa que a ilha mostra (o resumo do dia); o resto é transparente e deixa passar o rato. */
+const ISLAND = { width: 860, height: 720 }
+/** Coisas que só fazem falta quando a OLIVIA não está à frente (na janela dela já aparecem). */
+const AWAY_ONLY = new Set<Card['kind']>(['done', 'alert', 'permission', 'image'])
 
-export function startOverlays(origin: string, options: { mainFocused: () => boolean; openMain: (view?: 'today') => void }) {
-  const make = (width: number, height: number, focusable: boolean) => {
+export function startOverlays(
+  origin: string,
+  options: { mainFocused: () => boolean; openMain: (view?: 'today') => void; openConversation: (id: string) => void },
+) {
+  const make = (width: number, height: number) => {
     const win = new BrowserWindow({
       width,
       height,
@@ -25,7 +30,7 @@ export function startOverlays(origin: string, options: { mainFocused: () => bool
       fullscreenable: false,
       alwaysOnTop: true,
       skipTaskbar: true,
-      focusable,
+      focusable: false,
       hasShadow: false,
       show: false,
       webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
@@ -34,125 +39,68 @@ export function startOverlays(origin: string, options: { mainFocused: () => bool
     win.setAlwaysOnTop(true, 'screen-saver')
     // Fora das capturas: quando a OLIVIA olha para o ecrã não se vê a ela própria.
     win.setContentProtection(true)
+    // A parte transparente deixa passar o rato para o programa de baixo.
+    win.setIgnoreMouseEvents(true, { forward: true })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     return win
   }
 
-  /** Encostada ao topo e ao centro do ecrã onde está o rato. */
-  const place = (win: BrowserWindow) => {
-    const { x, y, width } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds
-    const [w] = win.getSize()
-    win.setPosition(Math.round(x + (width - w) / 2), y)
-  }
-
   const from = (event: Electron.IpcMainEvent, win: BrowserWindow | undefined) =>
     Boolean(win && !win.isDestroyed() && event.sender === win.webContents && new URL(event.senderFrame!.url).origin === origin)
 
-  // ---- Bolha da voz ----
-  let bubble: BrowserWindow | undefined
-  let bubbleReady: Promise<void> | undefined
+  // ---- A ilha ----
+  let island: BrowserWindow | undefined
+  let ready: Promise<void> | undefined
+  let shown = false
   let hideTimer: ReturnType<typeof setTimeout> | undefined
-  let current = { state: 'off', heard: '' }
+  let voice = { state: 'off', heard: '' }
 
-  const bubbleWindow = () => {
-    if (!bubble || bubble.isDestroyed()) {
-      bubble = make(BUBBLE.width, BUBBLE.height, false)
-      bubbleReady = bubble.loadURL(`${origin}/#bolha`).catch(() => {})
+  const islandWindow = async () => {
+    if (!island || island.isDestroyed()) {
+      island = make(ISLAND.width, ISLAND.height)
+      ready = island.loadURL(`${origin}/#ilha`).catch(() => {})
     }
-    return bubble
+    const win = island
+    await ready
+    return win.isDestroyed() ? undefined : win
   }
+  // Prepara-a já, para a primeira vez não esperar.
+  void islandWindow()
 
-  /** A bolha só aparece quando a OLIVIA não está à frente, nem o resumo do dia (que já tem o logótipo). */
-  const bubbleWanted = () => SHOWN.has(current.state) && !options.mainFocused() && !briefing?.isVisible()
+  const send = async (channel: string, payload: unknown) => (await islandWindow())?.webContents.send(channel, payload)
 
-  const updateBubble = async () => {
-    if (!bubbleWanted()) {
-      if (!bubble?.isVisible()) return
-      bubble.webContents.send('bubble', { ...current, state: 'off' })
-      // Deixa a animação de saída acabar antes de esconder.
-      clearTimeout(hideTimer)
-      hideTimer = setTimeout(() => !bubbleWanted() && bubble?.hide(), 420)
-      return
-    }
+  /** A voz só aparece quando a OLIVIA não está à frente. */
+  const sendVoice = () => void send('island-voice', { state: SHOWN.has(voice.state) && !options.mainFocused() ? voice.state : 'off', heard: voice.heard })
+
+  // É a página que sabe se tem alguma coisa para mostrar.
+  ipcMain.on('island-visible', (event, visible) => {
+    if (!from(event, island)) return
+    const win = island!
     clearTimeout(hideTimer)
-    const win = bubbleWindow()
-    await bubbleReady
-    if (win.isDestroyed()) return
-    win.webContents.send('bubble', current)
-    if (!win.isVisible()) {
-      place(win)
-      win.showInactive()
-    }
-  }
-
-  ipcMain.on('bubble-click', (event) => {
-    if (!from(event, bubble)) return
-    bubble?.hide()
-    options.openMain()
-  })
-
-  // ---- Resumo do dia ----
-  let briefing: BrowserWindow | undefined
-
-  const showBriefing = async () => {
-    if (!briefing || briefing.isDestroyed()) {
-      briefing = make(BRIEFING_WIDTH, 360, true)
-      await briefing.loadURL(`${origin}/#resumo`)
+    if (visible) {
+      if (!win.isVisible()) {
+        const { x, y, width } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds
+        win.setPosition(Math.round(x + (width - ISLAND.width) / 2), y)
+        win.setIgnoreMouseEvents(true, { forward: true })
+        win.showInactive()
+      }
+      shown = true
     } else {
-      briefing.webContents.send('briefing-reload')
-    }
-    place(briefing)
-    briefing.showInactive()
-    void updateBubble()
-  }
-
-  // ---- Cartões no canto superior direito ----
-  let cards: BrowserWindow | undefined
-  let cardsReady: Promise<void> | undefined
-
-  const showCard = async (card: Card) => {
-    // As confirmações só fazem falta quando a OLIVIA não está à frente.
-    if (card.kind === 'done' && options.mainFocused()) return
-    if (!cards || cards.isDestroyed()) {
-      cards = make(CARDS_WIDTH, 10, false)
-      cardsReady = cards.loadURL(`${origin}/#cartoes`).catch(() => {})
-    }
-    const win = cards
-    await cardsReady
-    if (win.isDestroyed()) return
-    win.webContents.send('card', card)
-  }
-
-  ipcMain.on('cards-size', (event, height) => {
-    if (!from(event, cards) || typeof height !== 'number') return
-    const win = cards!
-    if (height <= 0) return win.hide()
-    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
-    const h = Math.min(area.height - 24, Math.ceil(height))
-    if (!win.isVisible()) win.setPosition(area.x + area.width - CARDS_WIDTH - 8, area.y + 12)
-    win.setSize(CARDS_WIDTH, h)
-    if (!win.isVisible()) win.showInactive()
-  })
-  ipcMain.on('cards-open', (event) => from(event, cards) && options.openMain())
-
-  ipcMain.on('overlay-size', (event, height) => {
-    for (const win of [briefing]) {
-      if (!from(event, win) || typeof height !== 'number') continue
-      const [w] = win!.getSize()
-      win!.setSize(w, Math.max(120, Math.min(900, Math.ceil(height))))
+      shown = false
+      // Deixa a animação de saída acabar.
+      hideTimer = setTimeout(() => !shown && win.hide(), 450)
     }
   })
-  ipcMain.on('briefing-close', (event) => {
-    if (!from(event, briefing)) return
-    briefing?.hide()
-    void updateBubble()
+  ipcMain.on('island-mouse', (event, inside) => {
+    if (from(event, island)) island!.setIgnoreMouseEvents(!inside, { forward: true })
   })
-  ipcMain.on('briefing-open', (event) => {
-    if (!from(event, briefing)) return
-    briefing?.hide()
-    options.openMain('today')
+  ipcMain.on('island-open', (event, conversationId) => {
+    if (!from(event, island)) return
+    if (typeof conversationId === 'string' && conversationId) options.openConversation(conversationId)
+    else options.openMain()
   })
+  ipcMain.on('island-today', (event) => from(event, island) && options.openMain('today'))
 
   // ---- Contorno à volta do ecrã enquanto a OLIVIA olha para ele ----
   let glow: BrowserWindow | undefined
@@ -174,8 +122,7 @@ export function startOverlays(origin: string, options: { mainFocused: () => bool
       return
     }
     if (!glow || glow.isDestroyed()) {
-      glow = make(200, 200, false)
-      glow.setIgnoreMouseEvents(true)
+      glow = make(200, 200)
       glowReady = glow.loadURL(`${origin}/#ecra`).catch(() => {})
     }
     const win = glow
@@ -197,20 +144,22 @@ export function startOverlays(origin: string, options: { mainFocused: () => bool
     look: (on: boolean) => void look(on),
     /** O estado da voz mudou, ou a janela principal ganhou ou perdeu o foco. */
     voice(state?: string, heard?: string) {
-      if (state !== undefined) current = { state, heard: heard ?? '' }
-      void updateBubble()
+      if (state !== undefined) voice = { state, heard: heard ?? '' }
+      sendVoice()
     },
+    caption: (text: string) => void send('island-caption', text),
     level(value: number) {
-      if (bubble?.isVisible()) bubble.webContents.send('bubble-level', value)
+      if (shown) island?.webContents.send('island-level', value)
     },
-    /** A bolha está à vista (o ponto do canto fica escondido). */
-    bubbleShown: bubbleWanted,
-    briefing: () => void showBriefing(),
-    card: (card: Card) => void showCard(card),
+    /** A ilha está à vista (o ponto do canto fica escondido). */
+    bubbleShown: () => shown,
+    card(card: Card) {
+      if (AWAY_ONLY.has(card.kind) && options.mainFocused()) return
+      void send('card', card)
+    },
+    briefing: () => void send('card', { kind: 'briefing' } satisfies Card),
     destroy() {
-      bubble?.destroy()
-      briefing?.destroy()
-      cards?.destroy()
+      island?.destroy()
       glow?.destroy()
     },
   }

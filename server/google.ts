@@ -191,6 +191,19 @@ export async function eventItems(from: Date, to: Date) {
   }))
 }
 
+/** Os e-mails por ler mais recentes, só com quem enviou e o assunto (para o ecrã Hoje). */
+export async function unreadItems(count = 3) {
+  const { messages = [] } = await call(`${MAIL}?${new URLSearchParams({ q: 'in:inbox is:unread', maxResults: String(count) })}`)
+  const fields = '&metadataHeaders=From&metadataHeaders=Subject'
+  const full = await Promise.all(messages.map((m: any) => call(`${MAIL}/${m.id}?format=metadata${fields}`)))
+  return full.map((m: any) => {
+    const from = header(m, 'from')
+    // «Google <no-reply@accounts.google.com>» → «Google»
+    const name = from.replace(/\s*<[^>]*>\s*$/, '').replace(/^"|"$/g, '').trim() || from.replace(/[<>]/g, '')
+    return { from: name, subject: header(m, 'subject') || '(sem assunto)' }
+  })
+}
+
 /** Quantos e-mails por ler há na caixa de entrada. */
 export async function unreadCount() {
   const { resultSizeEstimate = 0 } = await call(`${MAIL}?${new URLSearchParams({ q: 'in:inbox is:unread', maxResults: '1' })}`)

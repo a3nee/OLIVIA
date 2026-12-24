@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api.ts'
 import { createSegmenter } from './segmenter.ts'
-import { createSpeaker, speakingLevel, stopSpeaking, type Speaker } from './speech.ts'
+import { createSpeaker, nowSaying, speakingLevel, stopSpeaking, type Speaker } from './speech.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
 import type { VadReply } from './vad.worker.ts'
 import { isDismissal, isInterruption, matchWake, seemsUnfinished } from './wake.ts'
@@ -276,10 +276,17 @@ export function useVoiceMode(
   // Enquanto fala, o volume vai para a bolha, para o logótipo mexer com a voz.
   useEffect(() => {
     if (state !== 'speaking' || !window.olivia?.voiceLevel) return
-    const timer = setInterval(() => window.olivia!.voiceLevel!(speakingLevel()), 50)
+    let caption = ''
+    const timer = setInterval(() => {
+      window.olivia!.voiceLevel!(speakingLevel())
+      // Legendas: a frase que está a tocar agora.
+      const now = nowSaying()
+      if (now !== caption) window.olivia?.voiceCaption?.((caption = now))
+    }, 50)
     return () => {
       clearInterval(timer)
       window.olivia?.voiceLevel?.(0)
+      window.olivia?.voiceCaption?.('')
     }
   }, [state])
 

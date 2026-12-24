@@ -30,7 +30,7 @@ test('cria um lembrete, avisa à hora e apaga-o', async () => {
   assert.equal((await runAction({ acao: 'lembrete.criar', texto: 'Ligar', quando: soon }, 'app', false, no)).ok, true)
   assert.equal((await runAction({ acao: 'lembrete.criar', texto: 'x', quando: '2001-01-01T10:00' }, 'app', false, no)).ok, false)
   tick(async () => '', new Date(Date.now() + 120_000))
-  assert.deepEqual(takeNotices(), [{ title: 'Lembrete', text: 'Ligar' }])
+  assert.deepEqual(takeNotices(), [{ title: 'Lembrete', text: 'Ligar', reminder: true }])
   assert.equal(reminders.list().length, 0)
 })
 
@@ -602,6 +602,24 @@ test('janelas: temporizador, nota, confirmação e só na app de PC', async () =
     assert.equal(shown.at(-1).kind, 'done')
     assert.equal(shown.at(-1).title, 'Lembrete marcado')
     assert.match(actionsNote('app'), /janela\.tempo/)
+  } finally {
+    delete host.showCard
+  }
+})
+
+test('avisos no canto: lembrete com adiar e tarefa com conversa', async () => {
+  const { host } = await import('../server/host.ts')
+  const { notify } = await import('../server/schedule.ts')
+  const shown: any[] = []
+  host.showCard = (card) => void shown.push(card)
+  try {
+    addReminder('Tomar o comprimido', new Date(Date.now() - 1000), '')
+    tick(async () => '', new Date())
+    assert.deepEqual(shown.at(-1), { kind: 'alert', title: 'Lembrete', text: 'Tomar o comprimido', snooze: 'Tomar o comprimido', conversationId: undefined })
+    notify({ title: 'Tarefa pronta', text: 'Relatório', conversationId: 'c1' })
+    assert.equal(shown.at(-1).snooze, undefined)
+    assert.equal(shown.at(-1).conversationId, 'c1')
+    takeNotices()
   } finally {
     delete host.showCard
   }

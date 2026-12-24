@@ -5,54 +5,43 @@ contextBridge.exposeInMainWorld('olivia', {
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   voiceState: (state, heard) => ipcRenderer.send('voice-state', state, heard),
   voiceLevel: (level) => ipcRenderer.send('voice-level', level),
+  voiceCaption: (text) => ipcRenderer.send('voice-caption', text),
   onOpenToday: (listener) => {
     const handler = () => listener()
     ipcRenderer.on('open-today', handler)
     return () => ipcRenderer.off('open-today', handler)
   },
+  // A ilha do topo e o contorno do ecrã (electron/overlay.ts).
   overlay: {
-    size: (height) => ipcRenderer.send('overlay-size', height),
-    bubbleClick: () => ipcRenderer.send('bubble-click'),
-    closeBriefing: () => ipcRenderer.send('briefing-close'),
-    cardsSize: (height) => ipcRenderer.send('cards-size', height),
-    onGlow: (listener) => {
-      const handler = (_event, on) => listener(on)
-      ipcRenderer.on('glow', handler)
-      return () => ipcRenderer.off('glow', handler)
+    visible: (visible) => ipcRenderer.send('island-visible', visible),
+    mouse: (inside) => ipcRenderer.send('island-mouse', inside),
+    open: (conversationId) => ipcRenderer.send('island-open', conversationId),
+    openToday: () => ipcRenderer.send('island-today'),
+    onVoice: (listener) => {
+      const handler = (_event, payload) => listener(payload)
+      ipcRenderer.on('island-voice', handler)
+      return () => ipcRenderer.off('island-voice', handler)
     },
-    openMain: () => ipcRenderer.send('cards-open'),
+    onLevel: (listener) => {
+      const handler = (_event, payload) => listener(payload)
+      ipcRenderer.on('island-level', handler)
+      return () => ipcRenderer.off('island-level', handler)
+    },
+    onCaption: (listener) => {
+      const handler = (_event, payload) => listener(payload)
+      ipcRenderer.on('island-caption', handler)
+      return () => ipcRenderer.off('island-caption', handler)
+    },
     onCard: (listener) => {
-      const handler = (_event, card) => listener(card)
+      const handler = (_event, payload) => listener(payload)
       ipcRenderer.on('card', handler)
       return () => ipcRenderer.off('card', handler)
     },
-    openToday: () => ipcRenderer.send('briefing-open'),
-    onBubble: (listener) => {
+    onGlow: (listener) => {
       const handler = (_event, payload) => listener(payload)
-      ipcRenderer.on('bubble', handler)
-      return () => ipcRenderer.off('bubble', handler)
+      ipcRenderer.on('glow', handler)
+      return () => ipcRenderer.off('glow', handler)
     },
-    onLevel: (listener) => {
-      const handler = (_event, level) => listener(level)
-      ipcRenderer.on('bubble-level', handler)
-      return () => ipcRenderer.off('bubble-level', handler)
-    },
-    onReload: (listener) => {
-      const handler = () => listener()
-      ipcRenderer.on('briefing-reload', handler)
-      return () => ipcRenderer.off('briefing-reload', handler)
-    },
-  },
-  theme: (light) => ipcRenderer.send('theme', light),
-  onListen: (listener) => {
-    const handler = () => listener()
-    ipcRenderer.on('listen', handler)
-    return () => ipcRenderer.off('listen', handler)
-  },
-  onOpenConversation: (listener) => {
-    const handler = (_event, id) => listener(id)
-    ipcRenderer.on('open-conversation', handler)
-    return () => ipcRenderer.off('open-conversation', handler)
   },
   quick: {
     hide: () => ipcRenderer.send('quick-hide'),

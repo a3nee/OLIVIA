@@ -133,6 +133,11 @@ ipcMain.on('voice-state', (event, state, heard) => {
   updateMini()
 })
 
+ipcMain.on('voice-caption', (event, text) => {
+  if (event.sender !== window?.webContents || typeof text !== 'string') return
+  overlays?.caption(text.slice(0, 400))
+})
+
 ipcMain.on('voice-level', (event, level) => {
   if (event.sender !== window?.webContents || typeof level !== 'number') return
   overlays?.level(Math.max(0, Math.min(1, level)))
@@ -225,6 +230,15 @@ function showWindow(view?: 'today') {
   window.focus()
 }
 
+/** Abre a OLIVIA numa conversa (da janela rápida ou de um aviso no canto). */
+function openConversation(id: string) {
+  showWindow()
+  const target = window!
+  const send = () => target.webContents.send('open-conversation', id)
+  if (target.webContents.isLoading()) target.webContents.once('did-finish-load', send)
+  else send()
+}
+
 function createTray() {
   tray = new Tray(join(import.meta.dirname, '..', 'build', 'tray.png'))
   tray.setToolTip('OLIVIA')
@@ -263,7 +277,7 @@ if (!app.requestSingleInstanceLock()) {
       Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'editMenu' }, { role: 'viewMenu' }]))
       await startBackend()
       createWindow()
-      overlays = startOverlays(origin, { mainFocused: () => Boolean(window?.isFocused()), openMain: showWindow })
+      overlays = startOverlays(origin, { mainFocused: () => Boolean(window?.isFocused()), openMain: showWindow, openConversation: (id) => openConversation(id) })
       app.on('before-quit', () => overlays?.destroy())
       createTray()
       {
@@ -272,13 +286,7 @@ if (!app.requestSingleInstanceLock()) {
         if ((atLogin && getSettings().assistant.briefing) || process.env.OLIVIA_BRIEFING) setTimeout(() => overlays?.briefing(), 2500)
       }
       startUpdates()
-      const quick = startQuick(origin, (id) => {
-        showWindow()
-        const target = window!
-        const send = () => target.webContents.send('open-conversation', id)
-        if (target.webContents.isLoading()) target.webContents.once('did-finish-load', send)
-        else send()
-      })
+      const quick = startQuick(origin, openConversation)
       const handlers: Record<string, () => void> = {
         // Mostra ou esconde a OLIVIA a partir de qualquer programa.
         janela: () => (window?.isFocused() ? window.hide() : showWindow()),

@@ -1,51 +1,23 @@
-/** O resumo do dia que desce do topo do ecrã quando o PC arranca. */
-import { useCallback, useEffect, useRef, useState } from 'react'
+/** O resumo do dia que aparece na ilha do topo quando o PC arranca ou quando se pede. */
+import { useCallback, useEffect, useState } from 'react'
 import type { Briefing as Data } from '../shared/types.ts'
 import { api } from './api.ts'
 import { summarize } from '../shared/daySummary.ts'
 import { sky, SkyIcon } from './sky.tsx'
 
-/** Quanto tempo fica à vista sem o rato por cima. */
-const SHOW_FOR = 30_000
-
-export function Briefing() {
+/** O resumo do dia dentro da ilha da OLIVIA: tempo, agenda, o que há para fazer e e-mails. */
+export function BriefingContent({ onOpenToday }: { onOpenToday: () => void }) {
   const [data, setData] = useState<Data | null>(null)
-  const [leaving, setLeaving] = useState(false)
-  const [run, setRun] = useState(0)
-  const panel = useRef<HTMLDivElement>(null)
   const place = localStorage.getItem('place') ?? ''
 
   const load = useCallback(() => api<Data>(`briefing?${new URLSearchParams({ local: place })}`).then(setData, () => {}), [place])
 
   useEffect(() => {
-    document.documentElement.classList.add('overlay')
     void load()
     // Ao arrancar o Windows a rede pode ainda não estar pronta.
     const retries = [6_000, 20_000].map((ms) => setTimeout(load, ms))
-    const off = window.olivia?.overlay?.onReload(() => {
-      setLeaving(false)
-      setRun((n) => n + 1)
-      void load()
-    })
-    return () => {
-      retries.forEach(clearTimeout)
-      off?.()
-    }
+    return () => retries.forEach(clearTimeout)
   }, [load])
-
-  // A janela acompanha a altura do painel.
-  useEffect(() => {
-    const el = panel.current
-    if (!el) return
-    const observer = new ResizeObserver(() => window.olivia?.overlay?.size(el.offsetHeight + 28))
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-
-  const close = () => {
-    setLeaving(true)
-    setTimeout(() => window.olivia?.overlay?.closeBriefing(), 380)
-  }
 
   const now = new Date()
   const h = now.getHours()
@@ -56,9 +28,8 @@ export function Briefing() {
   const nothingLinked = data && !data.events && data.unread === null
 
   return (
-    <div className={`brief ${leaving ? 'out' : 'in'}`} ref={panel}>
+    <div className="brief">
       <header className="brief-head">
-        <img className="brief-logo" src="/logo.png" alt="" draggable={false} />
         <div className="brief-title">
           <h1>{greeting}.</h1>
           <p>{now.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
@@ -77,11 +48,6 @@ export function Briefing() {
         ) : (
           !place && <small className="brief-hint">Escolhe a tua localidade no ecrã Hoje para veres o tempo.</small>
         )}
-        <button className="brief-close" onClick={close} title="Fechar" aria-label="Fechar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
       </header>
 
       {!data ? (
@@ -137,8 +103,7 @@ export function Briefing() {
       )}
 
       <footer className="brief-foot">
-        <button onClick={() => window.olivia?.overlay?.openToday()}>Abrir o Hoje</button>
-        <span key={run} className="brief-timer" style={{ animationDuration: `${SHOW_FOR}ms` }} onAnimationEnd={close} />
+        <button onClick={onOpenToday}>Abrir o Hoje</button>
       </footer>
     </div>
   )

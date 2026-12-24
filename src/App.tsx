@@ -81,8 +81,11 @@ export function App() {
       const found = await api<Notice[]>('assistant/notices').catch(() => [])
       if (!found.length) return
       setNotices((list) => [...list, ...found])
-      for (const n of found) new Notification(`OLIVIA · ${n.title}`, { body: n.text.slice(0, 200) })
-      void window.olivia?.show()
+      // Na app de PC o aviso aparece no canto do ecrã (electron/overlay.ts), sem roubar o foco.
+      if (!window.olivia?.overlay) {
+        for (const n of found) new Notification(`OLIVIA · ${n.title}`, { body: n.text.slice(0, 200) })
+        void window.olivia?.show()
+      }
       if (idle.current) speak(found.map((n) => `${n.title}. ${n.text.slice(0, 600)}`).join('\n'), () => {})
       void reload()
     }

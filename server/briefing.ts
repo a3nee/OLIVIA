@@ -18,13 +18,17 @@ async function part<T>(wanted: boolean, load: () => Promise<T>): Promise<T | nul
 export async function briefing(place: string, now = new Date()): Promise<Briefing> {
   const { start, end } = dayBounds(now)
   const linked = google.connected()
-  const [weather, events, unread] = await Promise.all([
+  const mailOn = linked && pluginOn('gmail')
+  const [weather, events, unread, mail] = await Promise.all([
     part(Boolean(place.trim()) && pluginOn('meteorologia'), () => weatherToday(place)),
     part(linked && pluginOn('calendar'), () => google.eventItems(start, end)),
-    part(linked && pluginOn('gmail'), () => google.unreadCount()),
+    part(mailOn, () => google.unreadCount()),
+    part(mailOn, () => google.unreadItems(3)),
   ])
   const hm = (at: number) => new Date(at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
   return {
+    googleConnected: linked,
+    mail,
     weather,
     events: events?.map((e) => ({ time: e.start === null ? 'Dia inteiro' : hm(e.start), title: e.title, place: e.place, past: e.start !== null && e.start < now.getTime() })) ?? null,
     unread,

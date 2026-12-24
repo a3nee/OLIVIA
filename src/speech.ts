@@ -27,6 +27,10 @@ function measure(audio: HTMLAudioElement) {
   }
 }
 
+/** A parte que está a ser dita agora (para as legendas). */
+let playing = ''
+export const nowSaying = () => playing
+
 /** O volume da fala agora, de 0 a 1. */
 export function speakingLevel() {
   if (!meter || meter.context.state !== 'running') return 0
@@ -69,6 +73,7 @@ export function createSpeaker(onEnd: () => void, onStart?: (said: () => string) 
   const finish = () => {
     if (done) return
     done = true
+    playing = ''
     abort.abort()
     audio?.pause()
     speechSynthesis.cancel()
@@ -170,10 +175,12 @@ export function createSpeaker(onEnd: () => void, onStart?: (said: () => string) 
         if (done) return
         // A parte seguinte prepara-se enquanto esta toca.
         prepare()
+        playing = text
         await play(current)
       } catch (e) {
         if (done) return
         console.warn(e)
+        playing = text
         await withWindows(text)
       }
     }

@@ -175,6 +175,8 @@ export interface Notice {
   text: string
   /** A conversa que o aviso abre, quando há uma. */
   conversationId?: string
+  /** É um lembrete: pode ser adiado. */
+  reminder?: boolean
 }
 
 interface TodayPart<T> {
@@ -210,12 +212,24 @@ export type Card =
   | { kind: 'note'; title: string; text: string }
   /** Confirmação rápida de uma ação; só aparece se a OLIVIA não estiver à frente. */
   | { kind: 'done'; title: string; text: string }
+  /** Lembrete, rotina, vigia ou tarefa pronta. «snooze» é o texto do lembrete a adiar. */
+  | { kind: 'alert'; title: string; text: string; snooze?: string; conversationId?: string }
+  /** A OLIVIA precisa de autorização para fazer uma coisa. */
+  | { kind: 'permission'; id: string; title: string; detail: string }
+  | { kind: 'image'; title: string; urls: string[] }
+  /** O resumo do dia (tempo, agenda, o que há para fazer, e-mails). */
+  | { kind: 'briefing' }
+  /** Tira um cartão que já não faz falta (ex.: a autorização foi dada na janela principal). */
+  | { kind: 'dismiss'; id: string }
 
 /** O resumo do dia: cada parte é null quando não está ligada ou falhou. */
 export interface Briefing {
-  weather: { place: string; now: number; feels: number; code: number; min: number; max: number; rain: number } | null
+  googleConnected?: boolean
+  weather: { place: string; now: number; feels: number; code: number; min: number; max: number; rain: number; days?: ForecastDay[] } | null
   events: { time: string; title: string; place: string; past: boolean }[] | null
   unread: number | null
+  /** Os mais recentes por ler: quem enviou e o assunto. */
+  mail?: { from: string; subject: string }[] | null
   reminders: { time: string; text: string }[]
   routines: { time: string; text: string }[]
 }

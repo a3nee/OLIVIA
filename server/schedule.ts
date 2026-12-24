@@ -1,4 +1,5 @@
 /** Lembretes e rotinas: o que a OLIVIA faz à hora marcada. */
+import { host } from './host.ts'
 import { randomUUID } from 'node:crypto'
 import type { Notice, Reminder, Repeat, Routine, Watch } from '../shared/types.ts'
 import { reminders, routines, watches } from './db.ts'
@@ -68,7 +69,11 @@ export function isDue(routine: Routine, now: Date): boolean {
 }
 
 const queue: Notice[] = []
-export const notify = (notice: Notice) => void queue.push(notice)
+export const notify = (notice: Notice) => {
+  queue.push(notice)
+  // Na app de PC o aviso também aparece no canto do ecrã, sem tirar o foco a ninguém.
+  host.showCard?.({ kind: 'alert', title: notice.title, text: notice.text.slice(0, 600), snooze: notice.reminder ? notice.text : undefined, conversationId: notice.conversationId })
+}
 export const takeNotices = () => queue.splice(0)
 
 /** Uma rotina com condição responde «NADA» quando não há nada a dizer. */
@@ -77,7 +82,7 @@ export const nothingToSay = (answer: string) => /^[\s*_#>]*NADA\b[\s.*_]*$/i.tes
 export function tick(runRoutine: (routine: Routine) => Promise<string | null>, now = new Date()) {
   for (const reminder of reminders.list()) {
     if (reminder.at > now.getTime()) continue
-    notify({ title: 'Lembrete', text: reminder.text })
+    notify({ title: 'Lembrete', text: reminder.text, reminder: true })
     if (reminder.repeat) reminders.save({ ...reminder, at: nextTime(reminder.at, reminder.repeat, now.getTime()) })
     else reminders.remove(reminder.id)
   }

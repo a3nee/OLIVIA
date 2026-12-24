@@ -32,12 +32,22 @@ const pending = new Map<string, (allow: boolean) => void>()
 
 export const answerPermission = (id: string, allow: boolean) => pending.get(id)?.(allow)
 
+/** Nomes das ações para quem autoriza. */
+const PERMISSION_TITLES: Record<string, string> = {
+  'email.enviar': 'Enviar este e-mail?',
+  'calendario.criar': 'Criar este evento?',
+  'rotina.criar': 'Criar esta rotina?',
+  'projeto.criar': 'Criar este projeto?',
+  'memoria.esquecer': 'Esquecer isto?',
+}
+
 function askPermission(emit: (event: StreamEvent) => void, signal: AbortSignal) {
   return (tool: string, detail: string) =>
     new Promise<boolean>((resolve) => {
       const id = randomUUID()
       const answer = (allow: boolean) => {
         pending.delete(id)
+        host.showCard?.({ kind: 'dismiss', id })
         signal.removeEventListener('abort', refuse)
         resolve(allow)
       }
@@ -45,6 +55,8 @@ function askPermission(emit: (event: StreamEvent) => void, signal: AbortSignal) 
       pending.set(id, answer)
       signal.addEventListener('abort', refuse)
       emit({ type: 'permission', id, tool, detail: detail.slice(0, 2000) })
+      // Quem está noutra janela autoriza no canto do ecrã.
+      host.showCard?.({ kind: 'permission', id, title: PERMISSION_TITLES[tool] ?? `Autorizar «${tool}»?`, detail: detail.slice(0, 1200) })
     })
 }
 

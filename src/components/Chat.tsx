@@ -370,7 +370,6 @@ export function Chat(props: Props) {
             ) : (
               <>
                 <Who label={m.modelLabel} effort={m.effort} />
-                <Activity list={m.activity} />
                 <Answer.Provider value={i === messages.length - 1 && !live ? (text) => void send(text, []) : null}>
                   <Markdown text={m.content} />
                 </Answer.Provider>
@@ -568,8 +567,43 @@ const STEP_LABELS: [RegExp, string][] = [
   [/^WebFetch (.*)/, 'A abrir'],
 ]
 
+/** As leituras não trazem texto: diz-se o que ela foi ver. */
+const READ_LABELS: Record<string, string> = {
+  'ecra.ver': 'Vi o ecrã',
+  'ecra.janela': 'Vi a janela',
+  'meteorologia.ver': 'Vi o tempo',
+  'janela.tempo': 'Vi o tempo',
+  'janela.agenda': 'Vi a agenda',
+  'janela.resumo': 'Preparei o resumo do dia',
+  'calendario.ver': 'Vi a agenda',
+  'email.listar': 'Vi os e-mails',
+  'email.ler': 'Li o e-mail',
+  'lembrete.listar': 'Vi os lembretes',
+  'rotina.listar': 'Vi as rotinas',
+  'vigia.listar': 'Vi o que estou a vigiar',
+  'vault.procurar': 'Procurei nas tuas notas',
+  'documentos.procurar': 'Procurei nos documentos',
+  'drive.procurar': 'Procurei no Drive',
+  'drive.ler': 'Li um ficheiro do Drive',
+  'wikipedia.procurar': 'Procurei na Wikipédia',
+  'copiado.ver': 'Li o que copiaste',
+  'skill.usar': 'Abri uma skill',
+  'pc.processos': 'Vi o que está a correr',
+  'pc.transferencias': 'Vi as Transferências',
+  'github.notificacoes': 'Vi o GitHub',
+  'notion.procurar': 'Procurei no Notion',
+}
+
 /** "Write C:\...\index.html" diz pouco: mostra-se "A criar index.html". */
 function step(raw: string) {
+  // Ações da OLIVIA: «✓ pc.abrir: Abri o Chrome.» → «Abri o Chrome»
+  const action = /^([✓✗]) ([a-z]+\.[a-z]+)(?:: ([\s\S]*))?$/.exec(raw)
+  if (action) {
+    const [, mark, name, text = ''] = action
+    const said = text.trim().replace(/\.$/, '')
+    if (mark === '✗') return `Não consegui: ${said || name}`
+    return said || READ_LABELS[name] || name
+  }
   for (const [pattern, label] of STEP_LABELS) {
     const found = pattern.exec(raw)?.[1]
     if (found === undefined) continue
@@ -587,7 +621,7 @@ function Steps({ list }: { list: string[] }) {
     <ul className="steps" aria-live="polite">
       {list.length > shown.length && <li className="more">mais {list.length - shown.length} passos antes</li>}
       {shown.map((a, i) => (
-        <li key={list.length - shown.length + i} className={i === shown.length - 1 ? 'now' : ''}>
+        <li key={list.length - shown.length + i} className={`${i === shown.length - 1 ? 'now' : 'done'} ${a.startsWith('✗') ? 'failed' : ''}`}>
           {step(a)}
         </li>
       ))}
@@ -595,31 +629,21 @@ function Steps({ list }: { list: string[] }) {
   )
 }
 
-function Activity({ list }: { list: string[] }) {
-  if (!list.length) return null
-  return (
-    <details className="activity">
-      <summary>
-        {list.length} {list.length === 1 ? 'ação' : 'ações'} · {step(list.at(-1)!)}
-      </summary>
-      <ul>
-        {list.map((a, i) => (
-          <li key={i} title={a}>{step(a)}</li>
-        ))}
-      </ul>
-    </details>
-  )
-}
-
-/** Quem respondeu, com o nome do modelo sem o prefixo do fornecedor. */
+/** Quem respondeu: «OLIVIA · Claude Sonnet · baixo», com um microfone se foi por voz. */
 function Who({ label, effort }: { label: string; effort: Message['effort'] }) {
-  const model = label.replace(/[\w-]+\//, '')
+  const [, how = '', name = label] = /^(Voz|Auto) · (.*)$/.exec(label) ?? []
+  const model = name.replace(/[\w-]+\//, '')
+  const meta = [model, effort && EFFORT_LABELS[effort].toLowerCase()].filter(Boolean).join(' · ')
   return (
     <div className="who">
       <img src="/logo-small.png" alt="" />
       <b>OLIVIA</b>
-      {model && <span>{model}</span>}
-      {effort && <span>· {EFFORT_LABELS[effort]}</span>}
+      {meta && (
+        <span className="who-meta" title={how === 'Auto' ? 'Escolhido pelo modo Auto' : how === 'Voz' ? 'Pedido por voz' : undefined}>
+          {how === 'Voz' && <Icon name="mic" />}
+          {meta}
+        </span>
+      )}
     </div>
   )
 }

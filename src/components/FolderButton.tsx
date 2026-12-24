@@ -8,19 +8,18 @@ declare global {
       pickFolder: () => Promise<string | null>
       voiceState: (state: string, heard?: string) => void
       voiceLevel?: (level: number) => void
+      voiceCaption?: (text: string) => void
       onOpenToday?: (listener: () => void) => () => void
       overlay?: {
-        size: (height: number) => void
-        bubbleClick: () => void
-        closeBriefing: () => void
-        cardsSize?: (height: number) => void
-        onGlow?: (listener: (on: boolean) => void) => () => void
-        openMain?: () => void
+        visible?: (visible: boolean) => void
+        mouse?: (inside: boolean) => void
+        open?: (conversationId?: string) => void
+        openToday?: () => void
+        onVoice?: (listener: (payload: { state: string; heard: string }) => void) => () => void
+        onLevel?: (listener: (level: number) => void) => () => void
+        onCaption?: (listener: (text: string) => void) => () => void
         onCard?: (listener: (card: import('../../shared/types.ts').Card) => void) => () => void
-        openToday: () => void
-        onBubble: (listener: (payload: { state: string; heard: string }) => void) => () => void
-        onLevel: (listener: (level: number) => void) => () => void
-        onReload: (listener: () => void) => () => void
+        onGlow?: (listener: (on: boolean) => void) => () => void
       }
       theme: (light: boolean) => void
       onListen: (listener: () => void) => () => void

@@ -1,3 +1,4 @@
+import { addReminder } from './schedule.ts'
 import { randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -135,6 +136,14 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     const { audio, type } = await synthesize(text, { key: getKey('azure'), region: getSettings().azureRegion ?? 'westeurope' })
     res.writeHead(200, { 'Content-Type': type, 'Content-Length': audio.length })
     return res.end(audio)
+  }
+
+  // «Adiar 10 min» no aviso de um lembrete.
+  if (resource === 'reminders' && id === 'snooze' && method === 'POST') {
+    const input = await body(req)
+    const minutes = Math.min(24 * 60, Math.max(1, Number(input.minutes) || 10))
+    addReminder(str(input.text).slice(0, 500) || 'Lembrete', new Date(Date.now() + minutes * 60_000), '')
+    return json(res, {})
   }
 
   if (resource === 'permissions' && id && method === 'POST') {
