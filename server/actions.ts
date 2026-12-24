@@ -17,7 +17,7 @@ import { enabledSkills, useSkill } from './skills.ts'
 import { addReminder, addRoutine, addWatch, parseDate, REPEATS } from './schedule.ts'
 import { briefing } from './briefing.ts'
 import { dayBounds } from './today.ts'
-import { summarize } from '../shared/daySummary.ts'
+import { clockOf, summarize, timeline } from '../shared/daySummary.ts'
 
 /** 'watch' não pode fazer nada: só lê a web, e a web pode mentir. */
 export type Source = 'app' | 'phone' | 'routine' | 'watch'
@@ -298,11 +298,14 @@ const ACTIONS: Record<string, Action> = {
     available: () => Boolean(host.showBriefing),
     run: async () => {
       host.showBriefing!()
+      const now = new Date()
       const data = await briefing(getSettings().assistant.place)
+      const todo = timeline(data, clockOf(now)).filter((m) => m.kind !== 'evento' && !m.past)
       const lines = [
-        summarize(data, new Date().getHours()) || 'Não há nada marcado para hoje.',
+        summarize(data, now.getHours(), now.getMinutes()) || 'Não há nada marcado para hoje.',
         data.events?.length ? `Agenda: ${data.events.map((e) => `${e.time} ${e.title}${e.past ? ' (já passou)' : ''}`).join('; ')}` : '',
-        [...data.reminders, ...data.routines].length ? `Para fazer: ${[...data.reminders, ...data.routines].map((t) => `${t.time} ${t.text}`).join('; ')}` : '',
+        todo.length ? `Para fazer: ${todo.map((t) => `${t.time} ${t.text}`).join('; ')}` : '',
+        data.tomorrow?.length ? `Amanhã: ${data.tomorrow.map((t) => `${t.time} ${t.text}`).join('; ')}` : '',
       ]
       return `O resumo já está à vista no ecrã. Diz-o de forma curta e natural:\n${lines.filter(Boolean).join('\n')}`
     },

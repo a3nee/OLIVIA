@@ -1,28 +1,71 @@
 import type { Briefing as Data } from './types.ts'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const two = (n: number) => String(n).padStart(2, '0')
+const ALL_DAY = 'Dia inteiro'
+/** A partir desta hora o resumo também fala de amanhã. */
+export const EVENING = 18
+
+export interface Moment {
+  time: string
+  text: string
+  note: string
+  kind: 'evento' | 'lembrete' | 'rotina'
+  past: boolean
+}
+
+export const clockOf = (date: Date) => `${two(date.getHours())}:${two(date.getMinutes())}`
+
+/** Agenda, lembretes e rotinas numa só linha do tempo; o que dura o dia inteiro vem primeiro. */
+export function timeline(data: Data, clock: string): Moment[] {
+  return [
+    ...(data.events ?? []).map((e): Moment => ({ time: e.time, text: e.title, note: e.place, kind: 'evento', past: e.past })),
+    ...data.reminders.map((r): Moment => ({ time: r.time, text: r.text, note: '', kind: 'lembrete', past: false })),
+    ...data.routines.map((r): Moment => ({ time: r.time, text: r.text, note: '', kind: 'rotina', past: r.time < clock })),
+  ].sort((a, b) => (a.time === ALL_DAY ? 0 : 1) - (b.time === ALL_DAY ? 0 : 1) || a.time.localeCompare(b.time))
+}
+
+/** O que vem a seguir, com hora marcada. */
+export const nextOf = (list: Moment[]) => list.find((m) => !m.past && m.time !== ALL_DAY)
+
+/** «daqui a 1 h 20» */
+export function until(time: string, clock: string) {
+  const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+  const left = minutes(time) - minutes(clock)
+  if (left <= 0) return 'agora'
+  const h = Math.floor(left / 60)
+  const m = left % 60
+  return `daqui a ${!h ? `${m} min` : m ? `${h} h ${two(m)}` : `${h} h`}`
+}
+
+/** O tempo numa frase, com o conselho que fizer falta. À noite interessa o de amanhã. */
+export function weatherLine(w: NonNullable<Data['weather']>, hour: number) {
+  const tomorrow = hour >= 20 ? w.days?.[1] : undefined
+  const { min, max, rain } = tomorrow ?? w
+  let line = tomorrow ? `Amanhã, máxima de ${max}° e mínima de ${min}°` : hour < 15 ? `Máxima de ${max}° e mínima de ${min}°` : `Agora estão ${w.now}°`
+  if (rain >= 60) line += `, e vai chover (${rain}%): leva guarda-chuva`
+  else if (rain >= 30) line += `, com ${rain}% de hipótese de chuva`
+  else if (max >= 30) line += ': vai estar calor, bebe água'
+  else if (min <= 5) line += ': vai estar frio, agasalha-te'
+  return `${line}.`
+}
 
 /** Uma ou duas frases que dizem como vai ser o dia. */
-export function summarize(data: Data, hour: number) {
+export function summarize(data: Data, hour: number, minute = 0) {
   const parts: string[] = []
   if (data.events) {
-    const next = data.events.find((e) => !e.past && e.time !== 'Dia inteiro')
+    const next = data.events.find((e) => !e.past && e.time !== ALL_DAY)
     const left = data.events.filter((e) => !e.past).length
     if (!data.events.length) parts.push('Tens a agenda livre hoje.')
     else if (!left) parts.push('Os compromissos de hoje já passaram.')
     else parts.push(`Tens ${plural(left, 'compromisso', 'compromissos')} hoje${next ? `, o próximo às ${next.time}: ${next.title}` : ''}.`)
   }
-  const todo = data.reminders.length + data.routines.length
+  // Uma rotina cuja hora já passou não está por fazer.
+  const todo = timeline(data, `${two(hour)}:${two(minute)}`).filter((m) => m.kind !== 'evento' && !m.past).length
   if (todo) parts.push(`Há ${plural(todo, 'coisa', 'coisas')} para fazer.`)
-  const w = data.weather
-  if (w) {
-    let line = hour < 15 ? `Máxima de ${w.max}° e mínima de ${w.min}°` : `Agora estão ${w.now}°`
-    if (w.rain >= 60) line += `, e vai chover (${w.rain}%): leva guarda-chuva`
-    else if (w.rain >= 30) line += `, com ${w.rain}% de hipótese de chuva`
-    else if (w.max >= 30) line += ': vai estar calor, bebe água'
-    else if (w.min <= 5) line += ': vai estar frio, agasalha-te'
-    parts.push(`${line}.`)
-  }
+  const first = data.tomorrow?.find((t) => t.time !== ALL_DAY)
+  if (first) parts.push(`Amanhã começas às ${first.time}: ${first.text}.`)
+  if (data.weather) parts.push(weatherLine(data.weather, hour))
   if (data.unread) parts.push(`Tens ${plural(data.unread, 'e-mail', 'e-mails')} por ler.`)
   return parts.join(' ')
 }

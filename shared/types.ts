@@ -232,6 +232,8 @@ export interface Briefing {
   mail?: { from: string; subject: string }[] | null
   reminders: { time: string; text: string }[]
   routines: { time: string; text: string }[]
+  /** O que há amanhã; só vem ao fim do dia. */
+  tomorrow?: { time: string; text: string }[]
 }
 
 export interface UsageWindow {

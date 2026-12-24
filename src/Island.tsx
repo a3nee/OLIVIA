@@ -10,7 +10,7 @@ import { Agenda, Alert, chime, clock, Close, Done, LIFETIME, Note, Permission, P
 
 const STATUS: Record<string, string> = { awake: 'Estou a ouvir…', thinking: 'A pensar…', speaking: 'A falar' }
 /** Largura da ilha para cada coisa que mostra. */
-const WIDTH: Partial<Record<Card['kind'], number>> = { done: 320, timer: 380, briefing: 640, weather: 360, agenda: 380 }
+const WIDTH: Partial<Record<Card['kind'], number>> = { done: 320, timer: 380, briefing: 560, weather: 360, agenda: 380 }
 const MAX_ITEMS = 6
 let nextId = 1
 

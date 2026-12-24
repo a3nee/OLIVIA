@@ -1,5 +1,6 @@
 /** O resumo do dia que aparece no topo do ecrã quando o PC arranca. */
 import type { Briefing } from '../shared/types.ts'
+import { EVENING } from '../shared/daySummary.ts'
 import { pluginOn } from './actions.ts'
 import { reminders, routines } from './db.ts'
 import * as google from './google.ts'
@@ -19,24 +20,35 @@ export async function briefing(place: string, now = new Date()): Promise<Briefin
   const { start, end } = dayBounds(now)
   const linked = google.connected()
   const mailOn = linked && pluginOn('gmail')
-  const [weather, events, unread, mail] = await Promise.all([
+  const evening = now.getHours() >= EVENING
+  const after = dayBounds(end)
+  const calendar = linked && pluginOn('calendar')
+  const [weather, events, unread, mail, later] = await Promise.all([
     part(Boolean(place.trim()) && pluginOn('meteorologia'), () => weatherToday(place)),
-    part(linked && pluginOn('calendar'), () => google.eventItems(start, end)),
+    part(calendar, () => google.eventItems(start, end)),
     part(mailOn, () => google.unreadCount()),
     part(mailOn, () => google.unreadItems(3)),
+    part(evening && calendar, () => google.eventItems(after.start, after.end)),
   ])
   const hm = (at: number) => new Date(at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
+  const remindersIn = (from: Date, to: Date) =>
+    reminders
+      .list()
+      .filter((r) => r.at >= from.getTime() && r.at < to.getTime())
+      .sort((a, b) => a.at - b.at)
+      .map((r) => ({ time: hm(r.at), text: r.text }))
+  const day = (start: number | null) => (start === null ? 'Dia inteiro' : hm(start))
   return {
     googleConnected: linked,
     mail,
     weather,
-    events: events?.map((e) => ({ time: e.start === null ? 'Dia inteiro' : hm(e.start), title: e.title, place: e.place, past: e.start !== null && e.start < now.getTime() })) ?? null,
+    events: events?.map((e) => ({ time: day(e.start), title: e.title, place: e.place, past: e.start !== null && e.start < now.getTime() })) ?? null,
     unread,
-    reminders: reminders
-      .list()
-      .filter((r) => r.at >= start.getTime() && r.at < end.getTime())
-      .sort((a, b) => a.at - b.at)
-      .map((r) => ({ time: hm(r.at), text: r.text })),
+    reminders: remindersIn(start, end),
+    // As rotinas repetem-se; de amanhã só interessa o que é próprio desse dia.
+    ...(evening && {
+      tomorrow: [...(later ?? []).map((e) => ({ time: day(e.start), text: e.title })), ...remindersIn(after.start, after.end)].sort((a, b) => a.time.localeCompare(b.time)),
+    }),
     routines: routines
       .list()
       .filter((r) => r.enabled && r.days.includes(now.getDay()))

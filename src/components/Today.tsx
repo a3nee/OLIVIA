@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import type { AppState, Briefing } from '../../shared/types.ts'
-import { summarize } from '../../shared/daySummary.ts'
+import { clockOf, summarize, timeline } from '../../shared/daySummary.ts'
 import { api } from '../api.ts'
 import { sky, SkyIcon } from '../sky.tsx'
 import { Icon } from './Icon.tsx'
@@ -43,18 +43,11 @@ export function Today({ state, running, onChat, onSettings, onError }: Props) {
   const greeting = h < 6 || h >= 20 ? 'Boa noite' : h < 13 ? 'Bom dia' : 'Boa tarde'
   const recent = state.conversations.filter((c) => !running.includes(c.id) && !c.private).slice(0, 3)
   const tasks = state.conversations.filter((c) => running.includes(c.id))
-  const clock = `${String(h).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-  // Agenda, lembretes e rotinas numa só linha do tempo.
-  const timeline = data
-    ? [
-        ...(data.events ?? []).map((e) => ({ time: e.time, text: e.title, note: e.place, kind: 'evento', past: e.past })),
-        ...data.reminders.map((r) => ({ time: r.time, text: r.text, note: '', kind: 'lembrete', past: false })),
-        ...data.routines.map((r) => ({ time: r.time, text: r.text, note: '', kind: 'rotina', past: r.time < clock })),
-      ].sort((a, b) => (a.time === 'Dia inteiro' ? -1 : b.time === 'Dia inteiro' ? 1 : a.time.localeCompare(b.time)))
-    : []
+  const clock = clockOf(now)
+  const day = data ? timeline(data, clock) : []
   // Onde vai o «agora»: antes da primeira coisa que ainda não passou.
-  const at = timeline.findIndex((t) => t.time !== 'Dia inteiro' && t.time >= clock)
-  const nowAt = at < 0 ? timeline.length : at
+  const at = day.findIndex((t) => t.time !== 'Dia inteiro' && t.time >= clock)
+  const nowAt = at < 0 ? day.length : at
   const nowLine = (
     <li key="agora" className="now">
       <time>{clock}</time>
@@ -63,7 +56,7 @@ export function Today({ state, running, onChat, onSettings, onError }: Props) {
   )
   const w = data?.weather
   const look = w && sky(w.code, h >= 20 || h < 7)
-  const summary = data ? summarize(data, h) : ''
+  const summary = data ? summarize(data, h, now.getMinutes()) : ''
 
   return (
     <>
@@ -100,9 +93,9 @@ export function Today({ state, running, onChat, onSettings, onError }: Props) {
                 para veres aqui a agenda.
               </p>
             )}
-            {timeline.length ? (
+            {day.length ? (
               <ul className="t-timeline">
-                {timeline.map((t, i) => (
+                {day.map((t, i) => (
                   <Fragment key={i}>
                   {i === nowAt && nowLine}
                   <li className={t.past ? 'past' : ''}>
@@ -115,7 +108,7 @@ export function Today({ state, running, onChat, onSettings, onError }: Props) {
                   </li>
                   </Fragment>
                 ))}
-                {nowAt === timeline.length && nowLine}
+                {nowAt === day.length && nowLine}
               </ul>
             ) : (
               data && <p className="t-empty">Nada marcado. Dia livre.</p>
