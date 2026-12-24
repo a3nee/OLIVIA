@@ -1,11 +1,18 @@
 import { randomUUID } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { backup, DatabaseSync } from 'node:sqlite'
 import type { Conversation, LogEntry, Message, Project, Reminder, Routine, Watch, WeekUsage } from '../shared/types.ts'
-import { DATA_DIR } from './config.ts'
+import { DATA_DIR, recovered, setAside } from './config.ts'
 
-const db = new DatabaseSync(join(DATA_DIR, 'olivia.db'))
-db.exec(`
+const FILE = join(DATA_DIR, 'olivia.db')
+const COPIES = join(DATA_DIR, 'copias')
+const KEEP_COPIES = 3
+
+const copies = () => (existsSync(COPIES) ? readdirSync(COPIES).filter((f) => /^olivia-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort() : [])
+
+const SCHEMA = `
+  PRAGMA secure_delete = ON;
   CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS messages (
@@ -19,10 +26,67 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS watches (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS actionlog (seq INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS summaries (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS messages_conv ON messages (conversation_id, seq);
-`)
+`
 
-type Table = 'projects' | 'conversations' | 'reminders' | 'routines' | 'watches' | 'seen'
+function open() {
+  const opened = new DatabaseSync(FILE)
+  try {
+    opened.exec(SCHEMA)
+    return opened
+  } catch (e) {
+    opened.close()
+    throw e
+  }
+}
+
+/** Abre as conversas; se o ficheiro estiver estragado, põe-no de lado e usa a cópia mais recente. */
+function openOrRestore() {
+  try {
+    return open()
+  } catch (e) {
+    // 11 e 26: ficheiro estragado. Outros erros (bloqueado, sem espaço) não se resolvem assim.
+    if (![11, 26].includes((e as { errcode?: number }).errcode ?? 0)) throw e
+  }
+  for (const suffix of ['', '-journal', '-wal', '-shm']) setAside(FILE + suffix)
+  const last = copies().at(-1)
+  if (last) copyFileSync(join(COPIES, last), FILE)
+  recovered.push(last ? `Conversas: o ficheiro estava estragado e foi reposta a cópia de ${last.slice(7, 17)}.` : 'Conversas: o ficheiro estava estragado e não havia cópia. Ficou guardado ao lado, na pasta de dados.')
+  console.warn(recovered.at(-1))
+  return open()
+}
+
+const db = openOrRestore()
+
+/** Uma cópia por dia, sem conversas privadas. Devolve se fez uma cópia nova. */
+export async function backupDaily(now = new Date()): Promise<boolean> {
+  const name = `olivia-${now.toLocaleDateString('sv-SE')}.db`
+  const hasPrivate = () => conversations.list().some((c) => c.private)
+  // Com uma conversa privada aberta fica para depois.
+  if (existsSync(join(COPIES, name)) || hasPrivate()) return false
+  mkdirSync(COPIES, { recursive: true })
+  const partial = join(COPIES, 'a-copiar.tmp')
+  rmSync(partial, { force: true })
+  try {
+    await backup(db, partial)
+    if (hasPrivate()) return false
+    // Uma cópia estragada nunca toma o lugar das boas.
+    const copy = new DatabaseSync(partial, { readOnly: true })
+    try {
+      if (copy.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok') throw new Error('A cópia das conversas não passou na verificação.')
+    } finally {
+      copy.close()
+    }
+    renameSync(partial, join(COPIES, name))
+  } finally {
+    rmSync(partial, { force: true })
+  }
+  for (const old of copies().slice(0, -KEEP_COPIES)) rmSync(join(COPIES, old), { force: true })
+  return true
+}
+
+type Table = 'projects' | 'conversations' | 'reminders' | 'routines' | 'watches' | 'seen' | 'summaries'
 
 function all<T>(table: Table): T[] {
   return db.prepare(`SELECT data FROM ${table}`).all().map((r) => JSON.parse(r.data as string) as T)
@@ -62,6 +126,7 @@ export const conversations = {
   save: (c: Conversation) => put('conversations', c),
   remove(id: string) {
     db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(id)
+    summaries.remove(id)
     db.prepare('DELETE FROM conversations WHERE id = ?').run(id)
   },
 }
@@ -78,6 +143,11 @@ export const reminders = {
 }
 export const routines = store<Routine>('routines')
 export const watches = store<Watch>('watches')
+/** O início resumido de cada conversa longa, até à mensagem `upTo` (inclusive). */
+export const summaries = {
+  ...store<{ id: string; upTo: string; text: string }>('summaries'),
+  get: (id: string) => get<{ id: string; upTo: string; text: string }>('summaries', id),
+}
 /** E-mails de que já se avisou. */
 export const seen = store<{ id: string }>('seen')
 
@@ -159,5 +229,8 @@ export const messages = {
       `DELETE FROM messages WHERE conversation_id = ?
        AND seq >= (SELECT seq FROM messages WHERE id = ? AND conversation_id = ?)`,
     ).run(conversationId, messageId, conversationId)
+    // Um resumo que inclua mensagens apagadas vai com elas.
+    const summary = summaries.get(conversationId)
+    if (summary && !db.prepare('SELECT 1 FROM messages WHERE id = ?').get(summary.upTo)) summaries.remove(conversationId)
   },
 }

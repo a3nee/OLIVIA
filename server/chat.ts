@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { AUTO, worksOnFiles, type Attachment, type Conversation, type Effort, type Message, type Project, type StreamEvent } from '../shared/types.ts'
 import { DATA_DIR, getSettings } from './config.ts'
 import { conversations, messages, projects } from './db.ts'
-import { actionsNote, extractActions, runAction, type Source } from './actions.ts'
+import { actionsNote, extractActions, runAction, watched, type Source } from './actions.ts'
+import { compact, SUMMARY_INSTRUCTIONS } from './context.ts'
 import { BUILD_NOTE, createProject, freeFolder } from './build.ts'
 import { extractMemories, loadMemory, MEMORY_INSTRUCTION, saveFacts } from './memory.ts'
 import { runClaude } from './providers/claude.ts'
@@ -67,10 +68,32 @@ function withAttachments(m: Message): string {
   return [...files, m.content].join('\n\n')
 }
 
-export function toTurns(history: Message[]): Turn[] {
-  return history
-    .filter((m) => m.content || m.attachments.length)
-    .map((m) => ({ role: m.role, content: withAttachments(m) }))
+const toTurn = (m: Message): Turn => ({ role: m.role, content: withAttachments(m) })
+
+export const toTurns = (history: Message[]): Turn[] => history.filter((m) => m.content || m.attachments.length).map(toTurn)
+
+/** O que se envia ao modelo: tudo ou, numa conversa longa, o início resumido por um modelo barato do mesmo fornecedor. */
+export function turnsFor(conversationId: string, history: Message[], choice: Choice, signal: AbortSignal, onSummary?: () => void): Promise<Turn[]> {
+  return compact(conversationId, history, toTurn, async (text) => {
+    onSummary?.()
+    // O mesmo fornecedor: a conversa não vai parar a mais ninguém por causa do resumo.
+    const own = candidatesFor(getSettings(), false).filter((c) => c.provider.id === choice.provider.id)
+    const { model, provider } = own.find((c) => costOf(c.model.model) === 'barato') ?? choice
+    let summary = ''
+    const stream = RUNNERS[provider.kind]({
+      provider,
+      model: model.model,
+      effort: model.efforts.includes('low') ? 'low' : null,
+      system: SUMMARY_INSTRUCTIONS,
+      turns: [{ role: 'user', content: `<conversa>\n${text}\n</conversa>` }],
+      mode: 'chat',
+      web: false,
+      cwd: SANDBOX,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
+    })
+    for await (const chunk of stream) if (chunk.type === 'delta') summary += chunk.text
+    return summary
+  })
 }
 
 /** A última imagem que a OLIVIA gerou nesta conversa, para a poder editar. */
@@ -227,6 +250,12 @@ export async function send(
       const engine = () => `${model.label} (identificador "${model.model}", fornecedor ${provider.name})`
       // Sem ninguém à frente do ecrã, o que precisa de autorização fica por fazer.
       const approve = source === 'app' ? askPermission(emit, signal) : async () => false
+      const sent = await turnsFor(conversation.id, history, choice!, signal, () => {
+        const note = 'Conversa longa: a resumir o início'
+        activity.push(note)
+        emit({ type: 'activity', text: note })
+      })
+      signal.throwIfAborted()
       const request = {
         proxy,
         images: recentImages(history),
@@ -234,7 +263,7 @@ export async function send(
         model: model.model,
         effort,
         system: systemPrompt(project, settings.userInstructions, memory, autoMemory, engine(), accessNote(mode, canAct, cwd, homedir(), canBuild), actionsNote(source, canBuild), input.voice),
-        turns,
+        turns: sent,
         mode,
         // Por voz não há botão para ligar a pesquisa: fica disponível e o modelo usa-a se for preciso.
         web: conversation.web || Boolean(input.voice),
@@ -244,6 +273,8 @@ export async function send(
       }
       /** Depois de ler texto de outros (e-mails, ficheiros, ecrã), o resto é mais vigiado. */
       let tainted = false
+      /** Anexos e o que o modelo foi buscar sozinho (web, ficheiros) também podem trazer ordens de outros. */
+      let outside = history.some((m) => m.attachments.length > 0)
       const say = (more: string) => {
         text += more
         emit({ type: 'delta', text: more })
@@ -260,6 +291,7 @@ export async function send(
               text += chunk.text
             } else {
               acted = true
+              outside = true
               activity.push(chunk.text)
             }
             emit(chunk)
@@ -325,7 +357,7 @@ export async function send(
         const results = []
         const ctx = { attached: recentImages(history).at(-1), last: lastGenerated(history), private: conversation.private }
         for (const call of calls.slice(0, 8)) {
-          const done = await runAction(call, source, tainted, approve, (name) => {
+          const done = await runAction(call, source, watched(call?.acao, tainted, outside), approve, (name) => {
             if (name === 'imagem.gerar') emit({ type: 'generating', shape: String(call.formato ?? 'quadrado'), count: Math.min(4, Math.max(1, Number(call.variacoes) || 1)) })
           }, ctx)
           tainted ||= done.untrusted

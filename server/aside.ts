@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { Conversation, StreamEvent } from '../shared/types.ts'
 import { DATA_DIR, getSettings } from './config.ts'
 import { messages, projects } from './db.ts'
-import { RUNNERS, systemFor, toTurns } from './chat.ts'
+import { RUNNERS, systemFor, turnsFor } from './chat.ts'
 import { loadMemory } from './memory.ts'
 import { candidatesFor, forVoice, type Choice } from './router.ts'
 import type { Request } from './providers/types.ts'
@@ -33,7 +33,7 @@ export async function opinion(conversation: Conversation, messageId: string, mod
       model: choice.model.model,
       effort: choice.effort,
       system: systemFor(project, settings.userInstructions, memory, choice),
-      turns: toTurns(history),
+      turns: await turnsFor(conversation.id, history, choice, signal),
       mode: 'chat',
       web: conversation.web,
       cwd: SANDBOX,

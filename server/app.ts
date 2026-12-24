@@ -1,4 +1,4 @@
-import { addReminder } from './schedule.ts'
+import { addReminder, notify } from './schedule.ts'
 import { randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -12,8 +12,8 @@ import { IMAGES } from './images.ts'
 import { finishLogin } from './google.ts'
 import { syncPhone } from './phone.ts'
 import { answerPermission, send } from './chat.ts'
-import { addSuggestedModels, getKey, getSettings, saveSettings, setKey } from './config.ts'
-import { actionLog, conversations, messages, projects, weeklyUsage } from './db.ts'
+import { addSuggestedModels, ensureCopies, getKey, getSettings, recovered, saveSettings, setKey } from './config.ts'
+import { actionLog, backupDaily, conversations, messages, projects, weeklyUsage } from './db.ts'
 import { health } from './health.ts'
 import { createProjectFolder, exportConversation, listNotes, projectFolder, saveNote } from './memory.ts'
 import { openFolder } from './pc.ts'
@@ -381,6 +381,8 @@ function serveStatic(res: ServerResponse, path: string) {
   createReadStream(file).pipe(res)
 }
 
+const copyNow = () => void backupDaily().catch((e) => console.warn('Não consegui copiar as conversas:', e.message))
+
 /** Arranca o servidor só neste PC e devolve a porta usada (0 = uma livre). */
 export function startServer(port: number): Promise<number> {
   const server = createServer(async (req, res) => {
@@ -404,6 +406,11 @@ export function startServer(port: number): Promise<number> {
       // As conversas privadas não sobrevivem ao fecho da app.
       for (const c of conversations.list()) if (c.private) conversations.remove(c.id)
       startAssistant()
+      ensureCopies()
+      for (const text of recovered.splice(0)) notify({ title: 'Dados recuperados', text })
+      copyNow()
+      // De hora a hora, porque a app pode ficar semanas aberta; só há uma cópia por dia.
+      setInterval(copyNow, 3_600_000).unref()
       done(actual)
     })
   })

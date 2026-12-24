@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { EFFORTS, type Effort, type Model, type Provider, type Settings, type Skill } from '../shared/types.ts'
@@ -14,9 +14,52 @@ function readJson<T>(path: string, fallback: T): T {
   return JSON.parse(readFileSync(path, 'utf8')) as T
 }
 
-function writeJson(path: string, value: unknown) {
-  writeFileSync(path + '.tmp', JSON.stringify(value, null, 2))
+/** O que se perdeu ou recuperou ao ler os dados, para contar à pessoa. */
+export const recovered: string[] = []
+
+/** Põe de lado um ficheiro estragado, sem o apagar. */
+export function setAside(path: string) {
+  if (existsSync(path)) renameSync(path, `${path}.estragado-${Date.now()}`)
+}
+
+/** Lê um ficheiro nosso; se estiver estragado usa a cópia ou, sem ela, começa de novo. */
+export function readSafe<T>(path: string, fallback: T, what: string): T {
+  try {
+    return readJson(path, fallback)
+  } catch (e) {
+    // Só o conteúdo estragado: um ficheiro bloqueado por outro programa não se mexe.
+    if (!(e instanceof SyntaxError)) throw e
+  }
+  let copy: T | undefined
+  try {
+    copy = readJson<T | undefined>(path + '.bak', undefined)
+  } catch {
+    // A cópia também não se lê.
+  }
+  setAside(path)
+  if (copy !== undefined) writeJson(path, copy)
+  recovered.push(copy === undefined ? `${what}: o ficheiro estava estragado e não havia cópia, por isso voltou ao início.` : `${what}: o ficheiro estava estragado e foi recuperado da cópia.`)
+  console.warn(recovered.at(-1))
+  return copy ?? fallback
+}
+
+function replaceFile(path: string, text: string) {
+  const file = openSync(path + '.tmp', 'w')
+  try {
+    writeFileSync(file, text)
+    // Sem isto, um corte de energia pode deixar o ficheiro vazio.
+    fsyncSync(file)
+  } finally {
+    closeSync(file)
+  }
   renameSync(path + '.tmp', path)
+}
+
+/** A cópia tem sempre o mesmo que o original: uma chave apagada não fica lá esquecida. */
+export function writeJson(path: string, value: unknown) {
+  const text = JSON.stringify(value, null, 2)
+  replaceFile(path, text)
+  replaceFile(path + '.bak', text)
 }
 
 const model = (providerId: string, id: string, label: string, efforts: readonly Effort[] = EFFORTS): Model => ({
@@ -134,8 +177,10 @@ function defaults(): Settings {
   }
 }
 
+const readKeys = () => readSafe<Record<string, string>>(KEYS, {}, 'Chaves')
+
 export function getSettings(): Settings {
-  const settings = readJson<Settings>(CONFIG, defaults())
+  const settings = readSafe<Settings>(CONFIG, defaults(), 'Definições')
   settings.pxpipe ??= pxpipeDefaults()
   // Quem já usava a app antes de existir o Gemini por subscrição passa a vê-lo, desligado.
   if (!settings.providers.some((p) => p.kind === 'antigravity-cli')) {
@@ -152,7 +197,7 @@ export function getSettings(): Settings {
     if (!settings.commands.some((x) => x.name === c.name)) settings.commands.push(c)
   }
   settings.assistant = { ...assistantDefaults(), ...settings.assistant }
-  const keys = readJson<Record<string, string>>(KEYS, {})
+  const keys = readKeys()
   for (const p of settings.providers) p.hasKey = Boolean(keys[p.id])
   settings.hasAzureKey = Boolean(keys.azure)
   return settings
@@ -163,12 +208,18 @@ export function saveSettings(settings: Settings) {
   writeJson(CONFIG, { ...rest, providers: settings.providers.map(({ hasKey: _, ...p }) => p) })
 }
 
+/** Quem vem de uma versão sem cópias fica logo com elas. */
+export function ensureCopies() {
+  getSettings()
+  for (const path of [CONFIG, KEYS]) if (existsSync(path) && !existsSync(path + '.bak')) copyFileSync(path, path + '.bak')
+}
+
 export function getKey(providerId: string): string {
-  return readJson<Record<string, string>>(KEYS, {})[providerId] ?? ''
+  return readKeys()[providerId] ?? ''
 }
 
 export function setKey(providerId: string, key: string) {
-  const keys = readJson<Record<string, string>>(KEYS, {})
+  const keys = readKeys()
   if (key) keys[providerId] = key
   else delete keys[providerId]
   writeJson(KEYS, keys)
