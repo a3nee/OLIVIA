@@ -283,3 +283,14 @@ test('as vozes do Azure levam o nome e a velocidade certos', async () => {
     globalThis.fetch = real
   }
 })
+
+test('a voz de Lisboa lê com a pronúncia de Portugal e corta as frases compridas', async () => {
+  process.env.OLIVIA_DATA ??= join(tmpdir(), 'olivia-test-voz')
+  const { fit } = await import('../server/lisboa.ts')
+  const { default: tables } = await import('../server/lisboa/tabelas.json', { with: { type: 'json' } })
+  const read = (text: string) => fit(text).flatMap((p) => p.ids.map((id) => tables.config.symbols[id])).join('')
+  // «este» com ʃ e «e» final quase mudo, e não «esti» à brasileira.
+  assert.match(read('Este teste.'), /eʃtɨ/)
+  const long = fit('A professora falou da matéria do teste, '.repeat(40) + 'e acabou.')
+  assert.ok(long.length > 1 && long.every((p) => p.ids.length <= tables.config.max_tokens))
+})

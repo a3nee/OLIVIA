@@ -48,6 +48,7 @@
       "dist/**",
       "electron-dist/**",
       "build/tray.png",
+      "server/lisboa/{LICENSE,NOTICE,LICENCA-TABELAS.md}",
       "package.json",
       "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
       "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"

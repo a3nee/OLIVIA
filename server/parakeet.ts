@@ -27,7 +27,7 @@ let received = 0
 let ready = false
 let loading: ReturnType<typeof load> | undefined
 
-export const earsStatus = () => ({ ready, percent: loading && !ready && received < TOTAL ? Math.floor((100 * received) / TOTAL) : null })
+export const earsStatus = () => ({ ready, percent: loading && !ready && received > 0 && received < TOTAL ? Math.floor((100 * received) / TOTAL) : null })
 
 async function load() {
   received = 0

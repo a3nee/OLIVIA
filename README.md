@@ -108,3 +108,5 @@ GPL-3.0-or-later (ver `LICENSE`). Inclui o [eSpeak NG](https://github.com/espeak
 A voz [Dii](https://huggingface.co/Phoonnx/pipertts_pt-PT_dii) não é distribuída com a app: é descarregada pelo utilizador e tem a licença CC BY-NC-ND 4.0 (só uso não comercial).
 
 O reconhecimento de fala usa o [Parakeet TDT afinado para português](https://huggingface.co/OpenVoiceOS/yuriyvnv-parakeet-tdt-0.6b-pt-onnx) (CC BY 4.0, a partir de um modelo da NVIDIA), também descarregado na primeira utilização.
+
+A voz F07 é a [tiny-voca PT-PT](https://github.com/joseruimemory/tiny-voca-pt-pt), de José Rui (Apache-2.0; as tabelas de grafia, derivadas dos dicionários Natura da Universidade do Minho, têm a MPL 1.1). Os avisos estão em `server/lisboa/`. O modelo, 41 MB, é descarregado na primeira utilização.

@@ -4,6 +4,7 @@
  * https://github.com/joseruimemory/tiny-voca-pt-pt
  */
 import { join } from 'node:path'
+import type { InferenceSession } from 'onnxruntime-node'
 import { DATA_DIR } from './config.ts'
 import { downloadFiles } from './download.ts'
 import pronuncia from './lisboa/pronuncia.cjs'
@@ -103,7 +104,7 @@ async function say({ ids, acento }: Phones, speed: number, rises: boolean, seed:
       voice_boost: frames(none),
     })
   let noise = noiseOf(config.hop * Math.min(config.max_frames, Math.ceil((SLACK * ids.length) / speed) + 64), seed)
-  let out
+  let out: InferenceSession.ReturnType
   try {
     out = await run(noise, none)
   } catch {
