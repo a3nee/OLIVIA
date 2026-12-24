@@ -54,7 +54,7 @@ export function useVoiceMode(
   const listen = useRef({ wanted: false, now: () => {} })
   useEffect(
     () =>
-      window.olivia?.onListen(() => {
+      window.olivia?.onListen?.(() => {
         listen.current.wanted = true
         setEnabled(true)
         listen.current.now()

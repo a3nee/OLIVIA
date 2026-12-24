@@ -43,6 +43,17 @@ contextBridge.exposeInMainWorld('olivia', {
       return () => ipcRenderer.off('glow', handler)
     },
   },
+  theme: (light) => ipcRenderer.send('theme', light),
+  onListen: (listener) => {
+    const handler = () => listener()
+    ipcRenderer.on('listen', handler)
+    return () => ipcRenderer.off('listen', handler)
+  },
+  onOpenConversation: (listener) => {
+    const handler = (_event, id) => listener(id)
+    ipcRenderer.on('open-conversation', handler)
+    return () => ipcRenderer.off('open-conversation', handler)
+  },
   quick: {
     hide: () => ipcRenderer.send('quick-hide'),
     open: (id) => ipcRenderer.send('quick-open', id),
