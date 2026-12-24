@@ -19,8 +19,6 @@ export const LIFETIME: Record<Card['kind'], number> = {
 }
 /** Depois de tocar, o temporizador fica à vista este tempo se ninguém lhe carregar. */
 export const RINGING_FOR = 60_000
-export const MAX = 4
-export const LEAVE_MS = 320
 
 export interface Item {
   id: number
@@ -29,8 +27,6 @@ export interface Item {
   left: number
   leaving: boolean
 }
-
-
 
 export function chime() {
   try {
@@ -61,10 +57,12 @@ export const clock = (ms: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
 }
 
-export function Close({ onClick }: { onClick: () => void }) {
+/** Fecha o cartão; o anel à volta é o tempo que ele ainda fica à vista. */
+export function Close({ onClick, life }: { onClick: () => void; life: number | null }) {
   return (
     <button
       className="card-close"
+      style={{ '--life': `${(life ?? 0) * 100}%` } as React.CSSProperties}
       onClick={(e) => {
         e.stopPropagation()
         onClick()
@@ -81,25 +79,32 @@ export function Close({ onClick }: { onClick: () => void }) {
 export function Weather({ card }: { card: Extract<Card, { kind: 'weather' }> }) {
   const h = new Date().getHours()
   const look = sky(card.code, h >= 20 || h < 7)
+  // Cada barra vai da mínima à máxima do dia, na escala dos dias todos.
+  const low = Math.min(...card.days.map((d) => d.min))
+  const span = Math.max(1, Math.max(...card.days.map((d) => d.max)) - low)
   return (
     <>
-      <p className="card-label">Tempo · {card.place}</p>
       <div className="card-weather-now">
-        <SkyIcon icon={look.icon} className="card-sky" />
         <strong>{card.now}°</strong>
         <div>
           <span>{look.label}</span>
-          <small>Sente-se {card.feels}° · chuva {card.rain}%</small>
+          <small>
+            Sente-se {card.feels}° · chuva {card.rain}%
+          </small>
         </div>
+        <SkyIcon icon={look.icon} className="card-sky" />
       </div>
       <ul className="card-days">
         {card.days.map((d) => (
           <li key={d.label}>
             <span>{d.label}</span>
             <SkyIcon icon={sky(d.code, false).icon} className="card-sky small" />
-            <b>{d.max}°</b>
+            <em>{d.rain >= 10 ? `${d.rain}%` : ''}</em>
             <small>{d.min}°</small>
-            <em>{d.rain}%</em>
+            <i>
+              <b style={{ left: `${((d.min - low) / span) * 100}%`, right: `${(1 - (d.max - low) / span) * 100}%` }} />
+            </i>
+            <span>{d.max}°</span>
           </li>
         ))}
       </ul>
@@ -108,13 +113,13 @@ export function Weather({ card }: { card: Extract<Card, { kind: 'weather' }> }) 
 }
 
 export function Agenda({ card }: { card: Extract<Card, { kind: 'agenda' }> }) {
+  const next = card.events.findIndex((e) => !e.past)
   return (
     <>
-      <p className="card-label">{card.title}</p>
       {card.events.length ? (
         <ul className="card-list">
           {card.events.slice(0, 8).map((e, i) => (
-            <li key={i} className={e.past ? 'past' : ''}>
+            <li key={i} className={e.past ? 'past' : i === next ? 'next' : ''}>
               <time>{e.time}</time>
               <span>
                 {e.title}
@@ -131,21 +136,27 @@ export function Agenda({ card }: { card: Extract<Card, { kind: 'agenda' }> }) {
   )
 }
 
-export function Timer({ card, now }: { card: Extract<Card, { kind: 'timer' }>; now: number }) {
+export function Timer({ card, now, extend, stop }: { card: Extract<Card, { kind: 'timer' }>; now: number; extend: () => void; stop: () => void }) {
   const left = card.endsAt - now
   const done = left <= 0
   const r = 26
   const length = 2 * Math.PI * r
-  const progress = done ? 0 : left / (card.seconds * 1000)
+  const progress = done ? 1 : Math.min(1, left / (card.seconds * 1000))
   return (
     <div className={`card-timer ${done ? 'done' : ''}`}>
-      <svg viewBox="0 0 64 64" className="card-ring">
+      <svg viewBox="0 0 64 64" className="card-ring" aria-hidden="true">
         <circle cx="32" cy="32" r={r} className="track" />
         <circle cx="32" cy="32" r={r} className="bar" strokeDasharray={length} strokeDashoffset={length * (1 - progress)} />
       </svg>
-      <div>
-        <p className="card-label">{card.label}</p>
-        <strong>{done ? 'Terminou!' : clock(left)}</strong>
+      <span>{card.label}</span>
+      <strong>{done ? 'Terminou' : clock(left)}</strong>
+      <div className="card-timer-actions">
+        <button onClick={extend} aria-label="Mais um minuto">
+          +1 min
+        </button>
+        <button className={done ? 'primary' : ''} onClick={stop}>
+          Parar
+        </button>
       </div>
     </div>
   )
@@ -154,7 +165,6 @@ export function Timer({ card, now }: { card: Extract<Card, { kind: 'timer' }>; n
 export function Note({ card }: { card: Extract<Card, { kind: 'note' }> }) {
   return (
     <>
-      <p className="card-title">{card.title}</p>
       <div className="card-note">
         {card.text.split('\n').map((line, i) =>
           /^\s*[-•*]\s+/.test(line) ? (
@@ -183,14 +193,6 @@ export function Alert({ card, close }: { card: Extract<Card, { kind: 'alert' }>;
   }
   return (
     <>
-      <div className="card-alert-head">
-        <span className="card-bell">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0" />
-          </svg>
-        </span>
-        <p className="card-title">{card.title}</p>
-      </div>
       <p className="card-alert-text">{card.text}</p>
       <div className="card-actions">
         {card.snooze !== undefined ? (
@@ -227,7 +229,6 @@ export function Permission({ card, close }: { card: Extract<Card, { kind: 'permi
   }
   return (
     <>
-      <p className="card-label">A Olivia precisa da tua autorização</p>
       <p className="card-title">{card.title}</p>
       <pre className="card-detail">{card.detail}</pre>
       <div className="card-actions">
@@ -243,7 +244,6 @@ export function Permission({ card, close }: { card: Extract<Card, { kind: 'permi
 export function Picture({ card }: { card: Extract<Card, { kind: 'image' }> }) {
   return (
     <>
-      <p className="card-label">{card.title}</p>
       <div className={`card-images n${Math.min(card.urls.length, 4)}`}>
         {card.urls.slice(0, 4).map((url) => (
           <img key={url} src={url} alt="" draggable={false} />

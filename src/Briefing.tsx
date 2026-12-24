@@ -32,7 +32,6 @@ export function BriefingContent({ onOpenToday }: { onOpenToday: () => void }) {
       <header className="brief-head">
         <div className="brief-title">
           <h1>{greeting}.</h1>
-          <p>{now.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
         {w && look ? (
           <div className="brief-weather" title={w.place}>
@@ -62,7 +61,7 @@ export function BriefingContent({ onOpenToday }: { onOpenToday: () => void }) {
                 {data.events.length ? (
                   <ul>
                     {data.events.slice(0, 4).map((e, i) => (
-                      <li key={i} className={e.past ? 'past' : ''}>
+                      <li key={i} className={e.past ? 'past' : e === data.events!.find((x) => !x.past) ? 'next' : ''}>
                         <time>{e.time}</time>
                         <span>{e.title}</span>
                       </li>
@@ -103,7 +102,7 @@ export function BriefingContent({ onOpenToday }: { onOpenToday: () => void }) {
       )}
 
       <footer className="brief-foot">
-        <button onClick={onOpenToday}>Abrir o Hoje</button>
+        <button className="primary" onClick={onOpenToday}>Abrir o Hoje</button>
       </footer>
     </div>
   )

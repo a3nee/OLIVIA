@@ -1,231 +1,241 @@
-/* A cor de destaque, sempre na versão para fundo escuro (o tema claro não chega aqui). */
-html.overlay { --isle: #c8d28a; --isle-text: #1a1d0b; }
-html.overlay[data-accent='mar'] { --isle: #93c7de; --isle-text: #08202b; }
-html.overlay[data-accent='coral'] { --isle: #f0a791; --isle-text: #34130a; }
-html.overlay[data-accent='neutro'] { --isle: #f1f2ec; --isle-text: #111210; }
-
-/* Janelas por cima dos outros programas: a bolha da voz e o resumo do dia. Sempre escuras. */
+/* Janelas por cima dos outros programas: a ilha da OLIVIA e o contorno do ecrã. Sempre escuras. */
 html.overlay, html.overlay body, html.overlay #root {
   background: transparent !important;
   overflow: hidden;
   height: 100%;
 }
-html.overlay body { user-select: none; font-family: 'Onest Variable', system-ui, sans-serif; color: #f1f2ec; }/* ---- A ilha: o único sítio onde a OLIVIA aparece por cima dos outros programas ---- */
+html.overlay body { user-select: none; font-family: 'Onest Variable', system-ui, sans-serif; color: #f1f2ec; }
 
+/* A cor de destaque, sempre na versão para fundo escuro (o tema claro não chega aqui). */
+html.overlay {
+  --isle: #c8d28a; --isle-text: #1a1d0b;
+  --isle-bg: #10110e; --isle-up: #22241e; --isle-up2: #30332a; --isle-line: #2a2c25; --isle-dim: #a0a493;
+  --isle-spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.047, 1.054 24.3%, 1.04 28.5%, 1.004 38%, .998 43.9%, 1);
+}
+html.overlay[data-accent='mar'] { --isle: #93c7de; --isle-text: #08202b; }
+html.overlay[data-accent='coral'] { --isle: #f0a791; --isle-text: #34130a; }
+html.overlay[data-accent='neutro'] { --isle: #f1f2ec; --isle-text: #111210; }
 
-
+/* ---- A ilha: uma cápsula solta no topo do ecrã, que muda de forma com o que mostra ---- */
 html.overlay .island {
+  --level: 0;
   position: absolute;
-  top: 0;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
   box-sizing: border-box;
   overflow: hidden;
-  background: #0d0e0b;
-  border-radius: 0 0 30px 30px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.06);/* A forma cresce e encolhe com o que mostra. */
-  
-  transition: width 0.5s cubic-bezier(0.2, 1.1, 0.35, 1), height 0.5s cubic-bezier(0.2, 1.1, 0.35, 1);
+  background: var(--isle-bg);
+  border-radius: 28px;
+  box-shadow: 0 18px 44px -10px rgba(0, 0, 0, .6), 0 2px 8px rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(255, 255, 255, .09);
+  transition: width .6s var(--isle-spring), height .6s var(--isle-spring);
 }
-html.overlay .island.in { animation: island-in 0.5s cubic-bezier(0.2, 1.25, 0.4, 1) both; }
-html.overlay .island.out { animation: island-out 0.38s cubic-bezier(0.5, 0, 0.8, 0.4) both; }
-@keyframes island-in { from { transform: translate(-50%, -105%); } to { transform: translate(-50%, 0); } }
-@keyframes island-out { from { transform: translate(-50%, 0); } to { transform: translate(-50%, -105%); } }
+html.overlay .island.in { animation: island-in .6s var(--isle-spring) both; }
+html.overlay .island.out { animation: island-out .3s cubic-bezier(.5, 0, .8, .4) both; }
+@keyframes island-in { from { transform: translate(-50%, calc(-100% - 40px)) scale(.7); } to { transform: translate(-50%, 0); } }
+@keyframes island-out { from { transform: translate(-50%, 0); } to { transform: translate(-50%, calc(-100% - 40px)) scale(.8); } }
 
-html.overlay .island-inner { padding: 16px 20px 16px; }/* Cada coisa nova entra a partir do logótipo: cresce, ganha foco e aparece. */
+html.overlay .island-inner { padding: 9px 14px 9px 10px; }
+html.overlay .island.open .island-inner { padding: 14px 18px 18px; }
+html.overlay .island-view { animation: island-view .4s .04s cubic-bezier(.2, 1, .4, 1) both; }
+@keyframes island-view { from { opacity: 0; transform: scale(.96); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 
-html.overlay .island-view { animation: island-view 0.45s cubic-bezier(0.2, 1, 0.4, 1) both; }
-@keyframes island-view { from { opacity: 0; transform: scale(0.94); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
-html.overlay .island-life { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: color-mix(in srgb, var(--isle) 55%, transparent); transform-origin: left; transition: transform 0.25s linear; }/* O logótipo, grande na voz e pequeno no canto do conteúdo. */
+html.overlay .island button {
+  border: 0; border-radius: 999px; padding: 8px 15px; background: var(--isle-up); color: #f1f2ec;
+  font: 500 13px 'Onest Variable', system-ui, sans-serif; cursor: pointer; transition: background .15s;
+}
+html.overlay .island button:hover { background: var(--isle-up2); }
+html.overlay .island button.primary { background: var(--isle); color: var(--isle-text); font-weight: 600; }
+html.overlay .island button.primary:hover { background: color-mix(in srgb, var(--isle) 85%, #fff); }
 
-
-html.overlay .island-logo { --level: 0; position: relative; flex: none; width: 26px; height: 26px; display: grid; place-items: center; }
-html.overlay .island-logo img { width: 100%; height: 100%; transform: scale(calc(1 + var(--level) * 0.2)); filter: drop-shadow(0 0 calc(var(--level) * 14px) rgba(255, 255, 255, 0.75)); transition: transform 60ms linear, filter 60ms linear; animation: island-spin 14s linear infinite; }
-html.overlay .island-logo.big { width: 72px; height: 72px; margin-top: 8px; }
-html.overlay .island-logo.big img { width: 64px; height: 64px; }
+/* O logótipo */
+html.overlay .island-logo { position: relative; flex: none; width: 24px; height: 24px; display: grid; place-items: center; }
+html.overlay .island-logo img { width: 100%; height: 100%; scale: calc(1 + var(--level) * .18); transition: scale 60ms linear; }
+html.overlay .island-logo.awake img, html.overlay .island-logo.speaking img { animation: island-spin 14s linear infinite; }
+html.overlay .island-logo.thinking img { animation: island-spin 2.4s linear infinite; }
 html.overlay .island-ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--isle); opacity: 0; pointer-events: none; }
+html.overlay .island-logo.awake .island-ring { animation: island-ripple 2s ease-out infinite; }
 @keyframes island-spin { to { rotate: 360deg; } }
-@keyframes island-breathe { 0%, 100% { scale: 1; } 50% { scale: 1.07; } }
-@keyframes island-ripple { from { transform: scale(0.85); opacity: 0.6; } to { transform: scale(1.55); opacity: 0; } }
-@keyframes island-talk { 0%, 100% { scale: 1; } 20% { scale: 1.18; } 45% { scale: 1.04; } 65% { scale: 1.22; } 85% { scale: 1.08; } }
-html.overlay .island-logo.awake { animation: island-breathe 2.2s ease-in-out infinite; }
-html.overlay .island-logo.awake .island-ring { animation: island-ripple 2.2s ease-out infinite; }
-html.overlay .island-logo.awake .island-ring.two { animation-delay: 1.1s; }
-html.overlay .island-logo.thinking img { animation-duration: 2.4s; opacity: 0.85; }
-html.overlay .island-logo.thinking .island-ring { opacity: 1; border-style: dashed; border-color: rgba(255, 255, 255, 0.35); transform: scale(1.18); animation: island-spin 6s linear infinite; }
-html.overlay .island-logo.thinking .island-ring.two { display: none; }
-html.overlay .island-logo.speaking .island-ring { opacity: calc(var(--level) * 1.4); transform: scale(calc(1.05 + var(--level) * 0.3)); transition: transform 80ms linear, opacity 80ms linear; }
-html.overlay .island-logo.speaking .island-ring.two { transform: scale(calc(1.12 + var(--level) * 0.45)); opacity: calc(var(--level) * 0.7); }
-html.overlay .island.silent .island-logo.speaking { animation: island-talk 0.9s ease-in-out infinite; }/* Só a voz */
+@keyframes island-ripple { from { transform: scale(.85); opacity: .7; } to { transform: scale(1.6); opacity: 0; } }
 
+/* As barras da voz */
+html.overlay .island-wave { --i: 1; flex: none; display: flex; align-items: center; gap: 3px; height: 24px; }
+html.overlay .island-wave i { width: 3px; height: 100%; border-radius: 9px; background: var(--isle); transform: scaleY(clamp(.16, calc(.16 + var(--level) * var(--i)), 1)); transition: transform 70ms linear; }
+html.overlay .island-wave i:nth-child(1) { --i: .7; animation-delay: -.5s; }
+html.overlay .island-wave i:nth-child(2) { --i: 1.3; animation-delay: -.2s; }
+html.overlay .island-wave i:nth-child(3) { --i: 1.8; animation-delay: -.7s; }
+html.overlay .island-wave i:nth-child(4) { --i: 1.1; animation-delay: -.35s; }
+html.overlay .island-wave i:nth-child(5) { --i: .8; animation-delay: -.1s; }
+/* Sem volume para seguir, mexem-se sozinhas; a pensar, passa uma onda. */
+html.overlay .island.silent.speaking .island-wave i { animation-name: island-bar; animation-duration: .8s; animation-iteration-count: infinite; }
+html.overlay .island.thinking .island-wave i { animation: island-think 1.1s ease-in-out infinite; }
+html.overlay .island.thinking .island-wave i:nth-child(2) { animation-delay: .1s; }
+html.overlay .island.thinking .island-wave i:nth-child(3) { animation-delay: .2s; }
+html.overlay .island.thinking .island-wave i:nth-child(4) { animation-delay: .3s; }
+html.overlay .island.thinking .island-wave i:nth-child(5) { animation-delay: .4s; }
+@keyframes island-bar { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(.85); } }
+@keyframes island-think { 0%, 60%, 100% { transform: scaleY(.16); opacity: .5; } 30% { transform: scaleY(.6); opacity: 1; } }
 
-html.overlay .island-voice { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
-html.overlay .island-status { margin: 12px 0 0; max-width: 100%; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.overlay .island-heard { margin: 0; max-width: 100%; font-size: 11.5px; color: #989c8b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Só a voz: uma linha */
+html.overlay .island-voice { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 6px 0 4px; cursor: pointer; }
+html.overlay .island-voice .island-logo { width: 30px; height: 30px; }
+html.overlay .island-said { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+html.overlay .island-said p { margin: 0; font-size: 14px; font-weight: 500; }
+html.overlay .island-said small { font-size: 12.5px; color: var(--isle-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.overlay .island-subtitles {
-  margin: 12px 0 0;
-  font-size: 14px;
-  line-height: 1.45;
-  text-align: center;
-  color: #f1f2ec;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  animation: island-subtitle 0.35s ease both;
+  flex: 1; margin: 0; padding: 5px 0; font-size: 14px; line-height: 1.45; text-wrap: pretty;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  animation: island-subtitle .35s ease both;
 }
-html.overlay .island-subtitles.small { margin-top: 12px; padding-top: 10px; border-top: 1px solid #22241e; font-size: 13px; color: #d0d3c7; text-align: left; }
-@keyframes island-subtitle { from { opacity: 0; transform: translateY(4px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }/* Conteúdo: o logótipo fica pequeno no canto de cima */
+html.overlay .island-subtitles.small { margin-top: 14px; padding: 12px 0 0; border-top: 1px solid var(--isle-line); font-size: 13px; color: #d0d3c7; }
+@keyframes island-subtitle { from { opacity: 0; transform: translateY(4px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 
+/* Cartões: o cabeçalho diz o que é, com o resto por baixo */
+html.overlay .island-card { font-size: 14px; }
+html.overlay .island-top { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-bottom: 12px; }
+html.overlay .island-top p { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.overlay .island-top p::first-letter { text-transform: uppercase; }
+html.overlay .island-top .island-wave { height: 16px; }
+html.overlay .island-done { cursor: pointer; }
 
-html.overlay .island-card { position: relative; font-size: 13px; }
-html.overlay .island-top { display: flex; align-items: center; gap: 8px; min-height: 26px; margin-bottom: 10px; }
-html.overlay .island-top-status { font-size: 11.5px; color: #989c8b; }
-html.overlay .island-top .card-close { position: static; margin-left: auto; opacity: 0.6; }
-html.overlay .island-done { cursor: pointer; }/* Temporizadores a contar enquanto se vê outra coisa */
+/* Um ponto por cartão à espera */
+html.overlay .island-dots { display: flex; }
+html.overlay .island .island-dots button { display: grid; place-items: center; width: 16px; height: 24px; padding: 0; background: none; }
+html.overlay .island .island-dots button::before { content: ''; width: 7px; height: 7px; border-radius: 9px; background: #5c604f; transition: background .2s, width .3s var(--isle-spring); }
+html.overlay .island .island-dots button:hover::before { background: var(--isle-dim); }
+html.overlay .island .island-dots button[aria-current='true']::before { width: 13px; background: var(--isle); }
 
+/* Fechar, com o tempo que falta num anel */
+html.overlay .island .card-close { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: var(--isle-up); color: var(--isle-dim); }
+html.overlay .island .card-close::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; padding: 1.5px;
+  background: conic-gradient(var(--isle) var(--life), transparent 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+html.overlay .island .card-close:hover { color: #fff; }
+html.overlay .card-close svg { width: 12px; height: 12px; }
 
-html.overlay .island-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
-html.overlay .island-view:empty + .island-chips { margin-top: 0; }
-html.overlay .island-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; border-radius: 999px; background: #1a1b17; font-size: 12px; color: #d0d3c7; }
-html.overlay .island-chip svg { width: 14px; height: 14px; }
+/* Temporizadores */
+html.overlay .card-timer { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 4px; font-size: 14px; }
+html.overlay .card-timer > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #d0d3c7; }
+html.overlay .card-timer > strong { font-size: 16px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+html.overlay .card-timer-actions { display: none; gap: 6px; }
+html.overlay .island .card-timer-actions button { padding: 6px 11px; font-size: 12.5px; white-space: nowrap; }
+html.overlay .island:hover .card-timer-actions, html.overlay .card-timer.done .card-timer-actions { display: flex; animation: island-subtitle .3s .1s ease both; }
+html.overlay .card-ring { width: 26px; height: 26px; transform: rotate(-90deg); flex: none; }
+html.overlay .card-ring circle { fill: none; stroke-width: 9; }
+html.overlay .card-ring .track { stroke: var(--isle-up2); }
+html.overlay .card-ring .bar { stroke: var(--isle); stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+html.overlay .card-timer.done .card-ring { animation: card-flash 1s ease-in-out infinite; }
+@keyframes card-flash { 50% { opacity: .25; } }
+/* Os que contam enquanto se vê outra coisa */
+html.overlay .island-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+html.overlay .island-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 5px 4px 11px; border-radius: 999px; background: var(--isle-up); font-size: 12.5px; color: #d0d3c7; }
+html.overlay .island-chip svg { width: 14px; height: 14px; color: var(--isle); }
 html.overlay .island-chip b { font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
-html.overlay .island-chip button { border: 0; background: #2d3027; color: #a9ac9e; width: 18px; height: 18px; border-radius: 50%; padding: 0; line-height: 1; cursor: pointer; }
-html.overlay .island-chip button:hover { color: #fff; }
+html.overlay .island .island-chip button { width: 20px; height: 20px; padding: 0; line-height: 1; background: none; color: var(--isle-dim); }
+html.overlay .island .island-chip button:hover { background: var(--isle-up2); color: #fff; }
 
-@media (prefers-reduced-motion: reduce) {
-  html.overlay .island, html.overlay .island.in, html.overlay .island.out, html.overlay .island-view { animation-duration: 1ms; transition: none; }
-  html.overlay .island-logo img { animation: none; }
-}/* ---- Resumo do dia (dentro da ilha) ---- */
+/* Tempo */
+html.overlay .card-weather-now { display: flex; align-items: center; gap: 14px; }
+html.overlay .card-weather-now strong { font-size: 50px; font-weight: 500; letter-spacing: -.05em; line-height: 1; }
+html.overlay .card-weather-now div { flex: 1; display: flex; flex-direction: column; }
+html.overlay .card-weather-now span { font-size: 15px; font-weight: 500; }
+html.overlay .card-weather-now small { color: var(--isle-dim); font-size: 12.5px; }
+html.overlay .card-sky { width: 44px; height: 44px; color: var(--isle); }
+html.overlay .card-sky.small { width: 20px; height: 20px; color: #d0d3c7; }
+html.overlay .card-days { list-style: none; margin: 14px 0 0; padding: 0; }
+html.overlay .card-days li { display: grid; grid-template-columns: 78px 20px 34px 26px 1fr 26px; align-items: center; gap: 8px; height: 36px; border-top: 1px solid var(--isle-line); font-size: 13.5px; }
+html.overlay .card-days span:first-child::first-letter { text-transform: uppercase; }
+html.overlay .card-days span:last-child { text-align: right; font-weight: 500; }
+html.overlay .card-days small { text-align: right; font-size: 13.5px; color: var(--isle-dim); }
+html.overlay .card-days em { font-style: normal; font-size: 12px; color: #93c7de; }
+html.overlay .card-days i { position: relative; height: 4px; border-radius: 9px; background: var(--isle-up2); }
+html.overlay .card-days i b { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 9px; background: var(--isle); }
 
+/* Agenda: a próxima coisa em destaque */
+html.overlay .card-list { list-style: none; margin: 0 -8px; padding: 0; }
+html.overlay .card-list li { display: flex; gap: 12px; padding: 7px 10px; border-radius: 12px; }
+html.overlay .card-list time { flex: none; width: 70px; color: var(--isle-dim); }
+html.overlay .card-list span { display: flex; flex-direction: column; min-width: 0; }
+html.overlay .card-list small { color: var(--isle-dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.overlay .card-list li.next { background: color-mix(in srgb, var(--isle) 14%, var(--isle-bg)); }
+html.overlay .card-list li.next time { color: var(--isle); font-weight: 600; }
+html.overlay .card-list li.next span { font-weight: 500; }
+html.overlay .card-list li.past { opacity: .65; }
+html.overlay .card-list li.more { color: var(--isle-dim); }
+html.overlay .card-empty { margin: 0; color: var(--isle-dim); }
 
-html.overlay .brief { display: flex; flex-direction: column; gap: 14px; }
+/* Nota */
+html.overlay .card-note { max-height: 340px; overflow-y: auto; line-height: 1.55; color: #dfe1d8; }
+html.overlay .card-note p { margin: 0 0 4px; }
+html.overlay .card-note .bullet { position: relative; padding-left: 16px; }
+html.overlay .card-note .bullet::before { content: ''; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--isle); }
 
+/* Confirmação */
+html.overlay .card-done { display: flex; align-items: center; gap: 12px; min-height: 38px; }
+html.overlay .card-done div { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+html.overlay .card-done strong { font-size: 14px; font-weight: 600; }
+html.overlay .card-done small { font-size: 12.5px; color: var(--isle-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.overlay .card-check { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--isle); color: var(--isle-text); animation: card-pop .5s .12s var(--isle-spring) both; }
+html.overlay .card-check svg { width: 17px; height: 17px; }
+html.overlay .card-check path { stroke-dasharray: 24; animation: card-draw .35s .35s ease-out both; }
+@keyframes card-pop { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes card-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+
+/* Avisos, autorizações e imagens */
+html.overlay .card-title { margin: 0 0 10px; font-size: 18px; font-weight: 500; letter-spacing: -.015em; line-height: 1.3; }
+html.overlay .card-alert-text { margin: 0; line-height: 1.5; color: #dfe1d8; max-height: 160px; overflow-y: auto; white-space: pre-wrap; }
+html.overlay .is-alert .island-logo { animation: card-bell .9s .3s ease-in-out 2; }
+@keyframes card-bell { 0%, 100% { rotate: 0deg; } 20% { rotate: 16deg; } 40% { rotate: -13deg; } 60% { rotate: 8deg; } 80% { rotate: -4deg; } }
+html.overlay .card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+html.overlay .island .card-actions button { padding: 10px 15px; }
+html.overlay .card-detail {
+  margin: 0; padding: 12px 14px; max-height: 180px; overflow-y: auto; background: #1a1b17; border-radius: 14px;
+  font: 12.5px/1.55 'Cascadia Code', Consolas, monospace; color: #dfe1d8; white-space: pre-wrap; word-break: break-word;
+}
+html.overlay .island-card.is-image { cursor: pointer; }
+html.overlay .card-images { display: grid; gap: 6px; margin: 0 -8px -8px; }
+html.overlay .card-images.n2, html.overlay .card-images.n4 { grid-template-columns: 1fr 1fr; }
+html.overlay .card-images.n3 { grid-template-columns: 1fr 1fr 1fr; }
+html.overlay .card-images img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 18px; display: block; animation: card-image-in .6s .2s ease both; }
+@keyframes card-image-in { from { opacity: 0; filter: blur(12px); transform: scale(1.03); } to { opacity: 1; filter: none; transform: none; } }
+
+/* ---- Resumo do dia ---- */
+html.overlay .brief { display: flex; flex-direction: column; gap: 16px; padding: 0 4px; }
 html.overlay .brief-head { display: flex; align-items: center; gap: 14px; }
 html.overlay .brief-title { flex: 1; min-width: 0; }
-html.overlay .brief-title h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
-html.overlay .brief-title p { margin: 2px 0 0; font-size: 13px; color: #989c8b; }
-html.overlay .brief-title p::first-letter { text-transform: uppercase; }
-
-html.overlay .brief-weather { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #1a1b17; border-radius: 18px; }
-html.overlay .brief-weather strong { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+html.overlay .brief-title h1 { margin: 0; font-size: 36px; font-weight: 500; letter-spacing: -.04em; line-height: 1.1; }
+html.overlay .brief-weather { display: flex; align-items: center; gap: 12px; }
+html.overlay .brief-weather strong { font-size: 36px; font-weight: 500; letter-spacing: -.04em; line-height: 1; }
 html.overlay .brief-weather div { display: flex; flex-direction: column; }
-html.overlay .brief-weather span { font-size: 13px; font-weight: 500; }
-html.overlay .brief-weather small { font-size: 11.5px; color: #989c8b; white-space: nowrap; }
-html.overlay .brief-sky { width: 30px; height: 30px; color: #f1f2ec; }
-
-html.overlay .brief-summary { margin: 0; font-size: 15px; line-height: 1.5; color: #dfe1d8; }
-html.overlay .brief-summary.muted { color: #989c8b; }
-html.overlay .brief-hint { font-size: 12px; color: #989c8b; }
-
-html.overlay .brief-grid { display: flex; gap: 10px; }
-html.overlay .brief-grid section { flex: 1 1 0; min-width: 0; padding: 12px 14px; background: #181a15; border-radius: 16px; }
-html.overlay .brief-grid .brief-mail { flex: 0 0 112px; }
-html.overlay .brief-grid h2 { margin: 0 0 8px; font-size: 12px; font-weight: 500; color: #989c8b; }
-html.overlay .brief-grid ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-html.overlay .brief-grid li { display: flex; gap: 10px; font-size: 13px; min-width: 0; }
-html.overlay .brief-grid li time { flex: none; width: 74px; color: #989c8b; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.overlay .brief-weather span { font-size: 14px; font-weight: 500; }
+html.overlay .brief-weather small { font-size: 12.5px; color: var(--isle-dim); white-space: nowrap; }
+html.overlay .brief-sky { width: 36px; height: 36px; color: var(--isle); }
+html.overlay .brief-summary { margin: 0; max-width: 62ch; font-size: 16px; line-height: 1.5; color: #dfe1d8; text-wrap: pretty; }
+html.overlay .brief-summary.muted, html.overlay .brief-hint { color: var(--isle-dim); }
+html.overlay .brief-hint { font-size: 12.5px; }
+html.overlay .brief-grid { display: flex; gap: 28px; padding-top: 16px; border-top: 1px solid var(--isle-line); }
+html.overlay .brief-grid section { flex: 1 1 0; min-width: 0; }
+html.overlay .brief-grid .brief-mail { flex: 0 0 90px; }
+html.overlay .brief-grid h2 { margin: 0 0 10px; font-size: 13px; font-weight: 500; color: var(--isle-dim); }
+html.overlay .brief-grid ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+html.overlay .brief-grid li { display: flex; gap: 10px; font-size: 14px; min-width: 0; }
+html.overlay .brief-grid li time { flex: none; width: 74px; color: var(--isle-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.overlay .brief-grid li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.overlay .brief-grid li.past { opacity: 0.45; }
-html.overlay .brief-grid li.more { color: #989c8b; }
-html.overlay .brief-grid .empty { margin: 0; font-size: 13px; color: #989c8b; }
-html.overlay .brief-grid .brief-mail .empty { text-align: left; }
-html.overlay .brief-mail strong { display: block; font-size: 26px; font-weight: 600; line-height: 1.1; }
+html.overlay .brief-grid li.next { font-weight: 600; }
+html.overlay .brief-grid li.next time { color: var(--isle); }
+html.overlay .brief-grid li.past { opacity: .65; }
+html.overlay .brief-grid li.more { color: var(--isle-dim); }
+html.overlay .brief-grid .empty { display: block; margin: 0; padding: 0; text-align: left; font-size: 14px; color: var(--isle-dim); animation: none; }
+html.overlay .brief-mail strong { display: block; font-size: 32px; font-weight: 500; letter-spacing: -.03em; line-height: 1.1; }
+html.overlay .brief-foot { display: flex; }
 
-html.overlay .brief-foot { display: flex; align-items: center; gap: 14px; }
-html.overlay .brief-foot button {
-  border: 0;
-  border-radius: 999px;
-  padding: 7px 14px;
-  background: var(--isle);
-  color: var(--isle-text);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
+@media (prefers-reduced-motion: reduce) {
+  html.overlay .island, html.overlay .island * { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
-html.overlay .brief-foot button:hover { background: color-mix(in srgb, var(--isle) 85%, #fff); }/* ---- Partes do conteúdo da ilha ---- */
 
-
-
-html.overlay .card-close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: #22241e;
-  color: #a9ac9e;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-html.overlay .island:hover .card-close { opacity: 1; }
-html.overlay .card-close:hover { color: #fff; background: #30332a; }
-html.overlay .card-close svg { width: 13px; height: 13px; }
-
-html.overlay .card-label { margin: 0 0 10px; font-size: 12px; font-weight: 500; color: #989c8b; }
-html.overlay .card-title { margin: 0 30px 10px 0; font-size: 15px; font-weight: 600; }
-html.overlay .card-empty { margin: 0; color: #989c8b; }/* Tempo */
-
-
-html.overlay .card-weather-now { display: flex; align-items: center; gap: 12px; }
-html.overlay .card-weather-now strong { font-size: 38px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
-html.overlay .card-weather-now div { display: flex; flex-direction: column; gap: 2px; }
-html.overlay .card-weather-now span { font-size: 14px; font-weight: 500; }
-html.overlay .card-weather-now small { color: #989c8b; font-size: 12px; }
-html.overlay .card-sky { width: 38px; height: 38px; color: #f1f2ec; }
-html.overlay .card-sky.small { width: 22px; height: 22px; }
-html.overlay .card-days { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-html.overlay .card-days li { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; background: #181a15; border-radius: 14px; }
-html.overlay .card-days li span { font-size: 11px; color: #a9ac9e; text-transform: capitalize; }
-html.overlay .card-days li b { font-size: 14px; font-weight: 600; }
-html.overlay .card-days li small { font-size: 11px; color: #989c8b; margin-top: -4px; }
-html.overlay .card-days li em { font-style: normal; font-size: 10.5px; color: #93c7de; }/* Agenda */
-
-
-html.overlay .card-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-html.overlay .card-list li { display: flex; gap: 12px; }
-html.overlay .card-list time { flex: none; width: 70px; color: #989c8b; font-variant-numeric: tabular-nums; }
-html.overlay .card-list span { display: flex; flex-direction: column; min-width: 0; }
-html.overlay .card-list small { color: #8f9382; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.overlay .card-list li.past { opacity: 0.45; }
-html.overlay .card-list li.more { color: #989c8b; }/* Temporizador */
-
-
-html.overlay .card-timer { display: flex; align-items: center; gap: 14px; }
-html.overlay .card-timer .card-label { margin-bottom: 2px; }
-html.overlay .card-timer strong { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-html.overlay .card-ring { width: 56px; height: 56px; transform: rotate(-90deg); flex: none; }
-html.overlay .card-ring circle { fill: none; stroke-width: 5; }
-html.overlay .card-ring .track { stroke: #2a2c25; }
-html.overlay .card-ring .bar { stroke: var(--isle); stroke-linecap: round; transition: stroke-dashoffset 0.25s linear; }
-html.overlay .island-card.ringing { cursor: pointer; }
-html.overlay .island-card.ringing .card-ring .track { stroke: var(--isle); animation: card-flash 1.2s ease-in-out infinite; }
-@keyframes card-flash { 50% { opacity: 0.3; } }/* Nota */
-
-
-html.overlay .card-note { max-height: 340px; overflow-y: auto; line-height: 1.5; color: #dfe1d8; }
-html.overlay .card-note p { margin: 0 0 4px; }
-html.overlay .card-note .bullet { position: relative; padding-left: 14px; }
-html.overlay .card-note .bullet::before { content: ''; position: absolute; left: 2px; top: 0.62em; width: 4px; height: 4px; border-radius: 50%; background: #989c8b; }/* Confirmação */
-
-
-html.overlay .card-done { display: flex; align-items: center; gap: 12px; padding-right: 22px; }
-html.overlay .card-done div { display: flex; flex-direction: column; min-width: 0; }
-html.overlay .card-done strong { font-size: 13.5px; font-weight: 600; }
-html.overlay .card-done small { color: #989c8b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.overlay .card-check { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--isle); color: var(--isle-text); animation: card-pop 0.45s 0.15s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
-html.overlay .card-check svg { width: 16px; height: 16px; }
-@keyframes card-pop { from { transform: scale(0); } to { transform: scale(1); } }/* ---- Contorno à volta do ecrã enquanto a OLIVIA olha ---- */
-
-
-
+/* ---- Contorno à volta do ecrã enquanto a OLIVIA olha ---- */
 @property --glow-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
 html.overlay .glow { position: fixed; inset: 0; pointer-events: none; transition: opacity 0.45s ease; }
 html.overlay .glow.in { opacity: 1; }
@@ -274,50 +284,4 @@ html.overlay .glow-label img { width: 20px; height: 20px; animation: island-spin
 @keyframes glow-breathe { 50% { opacity: 0.55; } }
 @keyframes glow-scan { from { transform: translateY(-120px); opacity: 1; } 85% { opacity: 1; } to { transform: translateY(100vh); opacity: 0; } }
 @keyframes glow-label-in { from { transform: translate(-50%, 24px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { html.overlay .glow-edge, html.overlay .glow-inner, html.overlay .glow-scan, html.overlay .glow-label img { animation: none; } }/* Avisos, autorizações e imagens */
-
-
-html.overlay .card-alert-head { display: flex; align-items: center; gap: 10px; margin-right: 30px; }
-html.overlay .card-alert-head .card-title { margin: 0; }
-html.overlay .card-bell { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #22241e; color: #f1f2ec; animation: card-bell 0.9s 0.3s ease-in-out 2; transform-origin: 50% 20%; }
-html.overlay .card-bell svg { width: 16px; height: 16px; }
-@keyframes card-bell { 0%, 100% { rotate: 0deg; } 20% { rotate: 14deg; } 40% { rotate: -12deg; } 60% { rotate: 8deg; } 80% { rotate: -4deg; } }
-html.overlay .card-alert-text { margin: 10px 0 0; line-height: 1.5; color: #dfe1d8; max-height: 160px; overflow-y: auto; white-space: pre-wrap; }
-html.overlay .card-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-html.overlay .card-actions button {
-  border: 0;
-  border-radius: 999px;
-  padding: 7px 14px;
-  background: #22241e;
-  color: #f1f2ec;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-html.overlay .card-actions button:hover { background: #30332a; }
-html.overlay .card-actions button.primary { background: var(--isle); color: var(--isle-text); }
-html.overlay .card-actions button.primary:hover { background: color-mix(in srgb, var(--isle) 85%, #fff); }
-html.overlay .card-detail {
-  margin: 0;
-  padding: 10px 12px;
-  max-height: 180px;
-  overflow-y: auto;
-  background: #181a15;
-  border-radius: 12px;
-  font: inherit;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: #d0d3c7;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-html.overlay .island-card.is-image { cursor: pointer; }
-html.overlay .card-images { display: grid; gap: 6px; }
-html.overlay .card-images.n2, html.overlay .card-images.n4 { grid-template-columns: 1fr 1fr; }
-html.overlay .card-images.n3 { grid-template-columns: 1fr 1fr 1fr; }
-html.overlay .card-images img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 12px; display: block; animation: card-image-in 0.6s 0.2s ease both; }
-@keyframes card-image-in { from { opacity: 0; filter: blur(12px); transform: scale(1.03); } to { opacity: 1; filter: none; transform: none; } }
-
-html.overlay .island .empty { display: block; text-align: left; animation: none; padding: 0; gap: 0; }
+@media (prefers-reduced-motion: reduce) { html.overlay .glow-edge, html.overlay .glow-inner, html.overlay .glow-scan, html.overlay .glow-label img { animation: none; } }

@@ -10,40 +10,53 @@ import { Agenda, Alert, chime, clock, Close, Done, LIFETIME, Note, Permission, P
 
 const STATUS: Record<string, string> = { awake: 'Estou a ouvir…', thinking: 'A pensar…', speaking: 'A falar' }
 /** Largura da ilha para cada coisa que mostra. */
-const WIDTH: Partial<Record<Card['kind'] | 'voice' | 'subtitles' | 'chip', number>> = {
-  voice: 260,
-  subtitles: 440,
-  chip: 250,
-  done: 330,
-  briefing: 780,
-}
+const WIDTH: Partial<Record<Card['kind'], number>> = { done: 320, timer: 380, briefing: 640, weather: 360, agenda: 380 }
 const MAX_ITEMS = 6
 let nextId = 1
 
 type View = { key: string; kind: 'voice' } | { key: string; kind: 'item'; item: Item } | { key: string; kind: 'chip' }
 
-/** O que se vê agora: autorizações primeiro, depois um temporizador a tocar, o mais recente, a voz. */
-function pick(items: Item[], ringing: Set<number>, voice: string): View | null {
+/** O que se vê agora: autorizações primeiro, depois um temporizador a tocar, o escolhido nos pontos, o mais recente, a voz. */
+function pick(items: Item[], ringing: Set<number>, voice: string, chosen: number | null): View | null {
   const alive = items.filter((i) => !i.leaving)
   const choose = (item: Item | undefined): View | null => (item ? { key: `item-${item.id}`, kind: 'item', item } : null)
   return (
     choose(alive.find((i) => i.card.kind === 'permission')) ??
     choose(alive.find((i) => i.card.kind === 'timer' && ringing.has(i.id))) ??
+    choose(alive.find((i) => i.id === chosen)) ??
     choose([...alive].reverse().find((i) => i.card.kind !== 'timer')) ??
     (voice !== 'off' ? { key: 'voice', kind: 'voice' } : null) ??
     (alive.some((i) => i.card.kind === 'timer') ? { key: 'chip', kind: 'chip' } : null)
   )
 }
 
-function Logo({ state, big, logo }: { state: string; big?: boolean; logo?: React.Ref<HTMLDivElement> }) {
+/** O que diz o cabeçalho de cada cartão. */
+function heading(card: Card) {
+  if (card.kind === 'weather') return card.place
+  if (card.kind === 'permission') return 'Preciso da tua autorização'
+  if (card.kind === 'briefing') return new Date().toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })
+  return 'title' in card ? card.title : ''
+}
+
+function Logo({ state }: { state: string }) {
   return (
-    <div className={`island-logo ${big ? 'big' : ''} ${state}`} ref={logo}>
+    <div className={`island-logo ${state}`}>
       <span className="island-ring" />
-      <span className="island-ring two" />
       <img src="/logo.png" alt="" draggable={false} />
     </div>
   )
 }
+
+/** As barras da voz: seguem o volume (--level, na ilha). */
+const Wave = () => (
+  <span className="island-wave" aria-hidden="true">
+    <i />
+    <i />
+    <i />
+    <i />
+    <i />
+  </span>
+)
 
 export function Island() {
   const [voice, setVoice] = useState({ state: 'off', heard: '' })
@@ -55,14 +68,27 @@ export function Island() {
   const ringing = useRef(new Set<number>())
   const hovered = useRef(false)
   const inner = useRef<HTMLDivElement>(null)
-  const logos = useRef(new Set<HTMLDivElement>())
-  const level = useRef(0)
+  const root = useRef<HTMLDivElement>(null)
+  const [chosen, setChosen] = useState<number | null>(null)
+  const [over, setOver] = useState(false)
   const items$ = useRef(items)
   items$.current = items
 
   const leave = (id: number) => {
     setItems((list) => list.map((i) => (i.id === id ? { ...i, leaving: true } : i)))
     setTimeout(() => setItems((list) => list.filter((i) => i.id !== id)), 400)
+  }
+
+  /** Mais um minuto, também depois de já ter tocado. */
+  const extend = (id: number) => {
+    ringing.current.delete(id)
+    setItems((list) =>
+      list.map((i) =>
+        i.id === id && i.card.kind === 'timer'
+          ? { ...i, left: LIFETIME.timer, card: { ...i.card, endsAt: Math.max(i.card.endsAt, Date.now()) + 60_000, seconds: Math.max(0, (i.card.endsAt - Date.now()) / 1000) + 60 } }
+          : i,
+      ),
+    )
   }
 
   useEffect(() => {
@@ -76,8 +102,7 @@ export function Island() {
       o?.onLevel?.((value) => {
         // Sobe depressa e desce devagar, como uma boca.
         smooth = value > smooth ? smooth * 0.35 + value * 0.65 : smooth * 0.8 + value * 0.2
-        level.current = smooth
-        for (const el of logos.current) el.style.setProperty('--level', smooth.toFixed(3))
+        root.current?.style.setProperty('--level', smooth.toFixed(3))
         if (value > 0.02) lastLoud = Date.now()
         setSilent(Date.now() - lastLoud > 600)
       }),
@@ -91,6 +116,8 @@ export function Island() {
           return
         }
         if (card.kind === 'alert' || card.kind === 'permission') chime()
+        // O que acabou de chegar passa à frente.
+        setChosen(null)
         setItems((list) => {
           // O mesmo tipo substitui o anterior, menos os que se juntam (temporizadores, avisos, autorizações).
           const stacks = ['timer', 'alert', 'permission'].includes(card.kind)
@@ -140,7 +167,7 @@ export function Island() {
     return () => clearInterval(timer)
   }, [anyRinging])
 
-  const view = pick(items, ringing.current, voice.state)
+  const view = pick(items, ringing.current, voice.state, chosen)
   // Ao sair continua a mostrar o que tinha, enquanto sobe.
   const shown = useRef<View | null>(null)
   if (view) shown.current = view
@@ -152,6 +179,7 @@ export function Island() {
   useEffect(() => {
     if (!visible) {
       hovered.current = false
+      setOver(false)
       window.olivia?.overlay?.mouse?.(false)
     }
   }, [visible])
@@ -174,38 +202,43 @@ export function Island() {
   const width =
     current?.kind === 'voice'
       ? subtitles
-        ? WIDTH.subtitles!
-        : WIDTH.voice!
+        ? 480
+        : voice.heard
+          ? 380
+          : 250
       : current?.kind === 'chip'
-        ? WIDTH.chip!
-        : (WIDTH[item?.card.kind ?? 'note'] ?? 400)
-  const close = item && item.card.kind !== 'permission' ? () => leave(item.id) : undefined
-  const register = (el: HTMLDivElement | null) => {
-    if (!el) return
-    logos.current.add(el)
-    el.style.setProperty('--level', level.current.toFixed(3))
-  }
+        ? over
+          ? 330
+          : 230
+        : (WIDTH[item?.card.kind ?? 'note'] ?? 420)
+  // Os cartões à espera, para os pontos do cabeçalho.
+  const waiting = items.filter((i) => !i.leaving && i.card.kind !== 'timer' && i.card.kind !== 'done')
+  const life = item && Number.isFinite(item.left) && item.card.kind !== 'timer' ? Math.max(0, item.left / LIFETIME[item.card.kind]) : null
 
   const body = () => {
     if (!current) return null
     if (current.kind === 'voice')
       return (
         <div className="island-voice" onClick={() => window.olivia?.overlay?.open?.()}>
-          <Logo state={voice.state} big logo={register} />
+          <Logo state={voice.state} />
           {subtitles ? (
             <p className="island-subtitles" key={subtitles}>
               {subtitles}
             </p>
           ) : (
-            <>
-              <p className="island-status">{voice.state === 'awake' && voice.heard ? voice.heard : STATUS[voice.state]}</p>
-              {voice.state !== 'awake' && voice.heard && <p className="island-heard">«{voice.heard}»</p>}
-            </>
+            <div className="island-said">
+              <p>{STATUS[voice.state]}</p>
+              {voice.heard && <small>{voice.heard}</small>}
+            </div>
           )}
+          <Wave />
         </div>
       )
-    if (current.kind === 'chip') return null
-    const card = current.item.card
+    if (current.kind === 'chip')
+      return timers.map((t) => t.card.kind === 'timer' && <Timer key={t.id} card={t.card} now={now} extend={() => extend(t.id)} stop={() => leave(t.id)} />)
+    const { card, id } = current.item
+    const stop = () => leave(id)
+    if (card.kind === 'timer') return <Timer card={card} now={now} extend={() => extend(id)} stop={stop} />
     if (card.kind === 'done')
       return (
         <div className="island-done" onClick={() => window.olivia?.overlay?.open?.()}>
@@ -213,29 +246,40 @@ export function Island() {
         </div>
       )
     return (
-      <div className={`island-card is-${card.kind} ${card.kind === 'timer' && ringing.current.has(current.item.id) ? 'ringing' : ''}`}
-        onClick={() => {
-          if (card.kind === 'timer' && ringing.current.has(current.item.id)) leave(current.item.id)
-          else if (card.kind === 'image') window.olivia?.overlay?.open?.()
-        }}
-      >
-        <div className="island-top">
-          <Logo state={voice.state} logo={register} />
-          {voice.state !== 'off' && <span className="island-top-status">{STATUS[voice.state]}</span>}
-          {close && <Close onClick={close} />}
-        </div>
+      <div className={`island-card is-${card.kind}`} onClick={() => card.kind === 'image' && window.olivia?.overlay?.open?.()}>
+        <header className="island-top">
+          <Logo state={voice.state} />
+          <p>{heading(card)}</p>
+          {voice.state !== 'off' && <Wave />}
+          {waiting.length > 1 && card.kind !== 'permission' && (
+            <span className="island-dots">
+              {waiting.map((w) => (
+                <button
+                  key={w.id}
+                  aria-label={heading(w.card)}
+                  title={heading(w.card)}
+                  aria-current={w.id === id}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setChosen(w.id)
+                  }}
+                />
+              ))}
+            </span>
+          )}
+          {card.kind !== 'permission' && <Close onClick={stop} life={life} />}
+        </header>
         {card.kind === 'weather' && <Weather card={card} />}
         {card.kind === 'agenda' && <Agenda card={card} />}
-        {card.kind === 'timer' && <Timer card={card} now={now} />}
         {card.kind === 'note' && <Note card={card} />}
-        {card.kind === 'alert' && <Alert card={card} close={() => leave(current.item.id)} />}
-        {card.kind === 'permission' && <Permission card={card} close={() => leave(current.item.id)} />}
+        {card.kind === 'alert' && <Alert card={card} close={stop} />}
+        {card.kind === 'permission' && <Permission card={card} close={stop} />}
         {card.kind === 'image' && <Picture card={card} />}
         {card.kind === 'briefing' && (
           <BriefingContent
             onOpenToday={() => {
               window.olivia?.overlay?.openToday?.()
-              leave(current.item.id)
+              stop()
             }}
           />
         )}
@@ -244,18 +288,19 @@ export function Island() {
     )
   }
 
-  const life = item && Number.isFinite(item.left) && item.card.kind !== 'timer' ? Math.max(0, item.left / LIFETIME[item.card.kind]) : null
-
   return (
     <div
-      className={`island ${visible ? 'in' : 'out'} ${silent ? 'silent' : ''} ${voice.state}`}
+      ref={root}
+      className={`island ${visible ? 'in' : 'out'} ${silent ? 'silent' : ''} ${voice.state} ${item && item.card.kind !== 'done' && item.card.kind !== 'timer' ? 'open' : ''}`}
       style={{ width, height: height || undefined }}
       onMouseEnter={() => {
         hovered.current = true
+        setOver(true)
         window.olivia?.overlay?.mouse?.(true)
       }}
       onMouseLeave={() => {
         hovered.current = false
+        setOver(false)
         window.olivia?.overlay?.mouse?.(false)
       }}
     >
@@ -263,7 +308,7 @@ export function Island() {
         <div className="island-view" key={current?.key ?? 'none'}>
           {body()}
         </div>
-        {timers.length > 0 && (
+        {timers.length > 0 && current?.kind !== 'chip' && (
           <div className="island-chips">
             {timers.map((t) =>
               t.card.kind === 'timer' ? (
@@ -281,7 +326,6 @@ export function Island() {
           </div>
         )}
       </div>
-      {life !== null && <span className="island-life" style={{ transform: `scaleX(${life})` }} />}
     </div>
   )
 }
