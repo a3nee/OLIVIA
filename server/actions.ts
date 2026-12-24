@@ -317,7 +317,7 @@ const ACTIONS: Record<string, Action> = {
     run: async (a) => {
       const where = place(a)
       if (!where) throw new Error('Não sei onde moras: escolhe a localidade no ecrã Hoje, ou diz o sítio.')
-      const w = await services.weatherToday(where)
+      const { hours: _, ...w } = await services.weatherToday(where)
       host.showCard!({ kind: 'weather', ...w })
       return `O cartão já está à vista. ${w.place}: agora ${w.now} °C (sente-se ${w.feels}); ${w.days.map((d) => `${d.label} ${d.min} a ${d.max} °C, chuva ${d.rain}%`).join('; ')}.`
     },

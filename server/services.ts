@@ -1,10 +1,23 @@
 /** Serviços de fora: meteorologia, Wikipédia, GitHub e Notion. */
+import type { ForecastHour } from '../shared/types.ts'
 import { getKey } from './config.ts'
 
 async function get(url: string, init: RequestInit = {}): Promise<any> {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })
   if (!res.ok) throw new Error(`${new URL(url).hostname} respondeu ${res.status}.`)
   return res.json()
+}
+
+/** As próximas horas, a contar da hora atual do sítio (as horas vêm na hora local de lá). */
+export function nextHours(hourly: any, current: string, count = 12): ForecastHour[] {
+  const at = (hourly?.time as string[] | undefined)?.findIndex((t) => t.slice(0, 13) === current.slice(0, 13)) ?? -1
+  if (at < 0) return []
+  return (hourly.time as string[]).slice(at, at + count).map((t, i) => ({
+    time: t.slice(11, 16),
+    temp: Math.round(hourly.temperature_2m[at + i]),
+    rain: Number(hourly.precipitation_probability[at + i] ?? 0),
+    code: Number(hourly.weather_code[at + i]),
+  }))
 }
 
 /** O tempo de hoje, em números, para o resumo do dia. */
@@ -17,6 +30,7 @@ export async function weatherToday(place: string) {
     longitude: String(found.longitude),
     current: 'temperature_2m,apparent_temperature,weather_code',
     daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code',
+    hourly: 'temperature_2m,precipitation_probability,weather_code',
     timezone: 'auto',
     forecast_days: '4',
   })
@@ -30,6 +44,7 @@ export async function weatherToday(place: string) {
     min: Math.round(data.daily.temperature_2m_min[0]),
     max: Math.round(data.daily.temperature_2m_max[0]),
     rain: Number(data.daily.precipitation_probability_max[0] ?? 0),
+    hours: nextHours(data.hourly, String(data.current.time)),
     days: (d.time as string[]).map((day, i) => ({
       label: i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : new Date(`${day}T12:00`).toLocaleDateString('pt-PT', { weekday: 'long' }).replace(/-feira$/, ''),
       code: Number(d.weather_code[i]),

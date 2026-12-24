@@ -31,12 +31,12 @@ export async function briefing(place: string, now = new Date()): Promise<Briefin
     part(evening && calendar, () => google.eventItems(after.start, after.end)),
   ])
   const hm = (at: number) => new Date(at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
-  const remindersIn = (from: Date, to: Date) =>
+  const remindersIn = (from: Date, to: Date, full = false) =>
     reminders
       .list()
       .filter((r) => r.at >= from.getTime() && r.at < to.getTime())
       .sort((a, b) => a.at - b.at)
-      .map((r) => ({ time: hm(r.at), text: r.text }))
+      .map((r) => ({ time: hm(r.at), text: r.text, ...(full && { id: r.id, at: r.at, repeat: r.repeat }) }))
   const day = (start: number | null) => (start === null ? 'Dia inteiro' : hm(start))
   return {
     googleConnected: linked,
@@ -44,7 +44,7 @@ export async function briefing(place: string, now = new Date()): Promise<Briefin
     weather,
     events: events?.map((e) => ({ time: day(e.start), title: e.title, place: e.place, past: e.start !== null && e.start < now.getTime() })) ?? null,
     unread,
-    reminders: remindersIn(start, end),
+    reminders: remindersIn(start, end, true),
     // As rotinas repetem-se; de amanhã só interessa o que é próprio desse dia.
     ...(evening && {
       tomorrow: [...(later ?? []).map((e) => ({ time: day(e.start), text: e.title })), ...remindersIn(after.start, after.end)].sort((a, b) => a.time.localeCompare(b.time)),

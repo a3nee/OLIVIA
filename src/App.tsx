@@ -273,7 +273,7 @@ export function App() {
           </div>
         ))}
         {view.kind === 'today' && (
-          <Today state={state} running={running} onChat={(id) => go({ kind: 'chat', id })} onSettings={(tab) => go({ kind: 'settings', tab })} onError={setError} />
+          <Today state={state} running={running} onAsk={prefill} onChat={(id) => go({ kind: 'chat', id })} onSettings={(tab) => go({ kind: 'settings', tab })} onError={setError} />
         )}
         {view.kind === 'chat' && (
           <Chat

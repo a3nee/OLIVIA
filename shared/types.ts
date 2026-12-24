@@ -226,15 +226,23 @@ export type Card =
   /** Tira um cartão que já não faz falta (ex.: a autorização foi dada na janela principal). */
   | { kind: 'dismiss'; id: string }
 
+export interface ForecastHour {
+  time: string
+  temp: number
+  rain: number
+  code: number
+}
+
 /** O resumo do dia: cada parte é null quando não está ligada ou falhou. */
 export interface Briefing {
   googleConnected?: boolean
-  weather: { place: string; now: number; feels: number; code: number; min: number; max: number; rain: number; days?: ForecastDay[] } | null
+  weather: { place: string; now: number; feels: number; code: number; min: number; max: number; rain: number; days?: ForecastDay[]; hours?: ForecastHour[] } | null
   events: { time: string; title: string; place: string; past: boolean }[] | null
   unread: number | null
   /** Os mais recentes por ler: quem enviou e o assunto. */
   mail?: { from: string; subject: string }[] | null
-  reminders: { time: string; text: string }[]
+  /** «id» e «at» servem para os dar por feitos (e voltar atrás); os que se repetem dizem-no em «repeat». */
+  reminders: { time: string; text: string; id?: string; at?: number; repeat?: Repeat }[]
   routines: { time: string; text: string }[]
   /** O que há amanhã; só vem ao fim do dia. */
   tomorrow?: { time: string; text: string }[]

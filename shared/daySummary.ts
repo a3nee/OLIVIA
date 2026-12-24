@@ -2,7 +2,7 @@ import type { Briefing as Data } from './types.ts'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const two = (n: number) => String(n).padStart(2, '0')
-const ALL_DAY = 'Dia inteiro'
+export const ALL_DAY = 'Dia inteiro'
 /** A partir desta hora o resumo também fala de amanhã. */
 export const EVENING = 18
 
@@ -12,6 +12,9 @@ export interface Moment {
   note: string
   kind: 'evento' | 'lembrete' | 'rotina'
   past: boolean
+  /** Só nos lembretes que se podem dar por feitos aqui. */
+  id?: string
+  at?: number
 }
 
 export const clockOf = (date: Date) => `${two(date.getHours())}:${two(date.getMinutes())}`
@@ -19,8 +22,8 @@ export const clockOf = (date: Date) => `${two(date.getHours())}:${two(date.getMi
 /** Agenda, lembretes e rotinas numa só linha do tempo; o que dura o dia inteiro vem primeiro. */
 export function timeline(data: Data, clock: string): Moment[] {
   return [
-    ...(data.events ?? []).map((e): Moment => ({ time: e.time, text: e.title, note: e.place, kind: 'evento', past: e.past })),
-    ...data.reminders.map((r): Moment => ({ time: r.time, text: r.text, note: '', kind: 'lembrete', past: false })),
+    ...(data.events ?? []).map((e): Moment => ({ time: e.time, text: e.title, note: e.place, kind: 'evento', past: e.past || (e.time !== ALL_DAY && e.time < clock) })),
+    ...data.reminders.map((r): Moment => ({ time: r.time, text: r.text, note: '', kind: 'lembrete', past: false, ...(!r.repeat && { id: r.id, at: r.at }) })),
     ...data.routines.map((r): Moment => ({ time: r.time, text: r.text, note: '', kind: 'rotina', past: r.time < clock })),
   ].sort((a, b) => (a.time === ALL_DAY ? 0 : 1) - (b.time === ALL_DAY ? 0 : 1) || a.time.localeCompare(b.time))
 }
@@ -68,4 +71,25 @@ export function summarize(data: Data, hour: number, minute = 0) {
   if (data.weather) parts.push(weatherLine(data.weather, hour))
   if (data.unread) parts.push(`Tens ${plural(data.unread, 'e-mail', 'e-mails')} por ler.`)
   return parts.join(' ')
+}
+
+/**
+ * Tira a hora de «Ligar ao João amanhã às 18:30». Sem hora no texto usa a que estiver escolhida.
+ * Uma hora que já passou é para amanhã.
+ */
+export function readReminder(input: string, fallback: string, now: Date) {
+  let text = input
+  let time = /^\d{1,2}:\d{2}$/.test(fallback) ? fallback : '09:00'
+  const said = /(?:^|\s)(?:às\s+(?=\d)|as\s+(?=\d{1,2}\s*[:h]))(\d{1,2})(?:\s*[:h]\s*(\d{2})|\s*h)?(?=$|[\s,.])/i.exec(text)
+  if (said && Number(said[1]) < 24 && Number(said[2] ?? 0) < 60) {
+    time = `${said[1]}:${said[2] ?? '00'}`
+    text = text.replace(said[0], '')
+  }
+  const tomorrow = /(?:^|\s)amanhã(?=$|[\s,.])/i.exec(text)
+  if (tomorrow) text = text.replace(tomorrow[0], '')
+  const [h, m] = time.split(':').map(Number)
+  const at = new Date(now)
+  at.setHours(h, m, 0, 0)
+  if (tomorrow || at <= now) at.setDate(at.getDate() + 1)
+  return { text: text.replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, ''), at, today: at.toDateString() === now.toDateString() }
 }

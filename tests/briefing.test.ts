@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Briefing } from '../shared/types.ts'
-import { nextOf, summarize, timeline, until } from '../shared/daySummary.ts'
+import { nextHours } from '../server/services.ts'
+import { clockOf, nextOf, readReminder, summarize, timeline, until } from '../shared/daySummary.ts'
 
 const day = (over: Partial<Briefing> = {}): Briefing => ({ weather: null, events: null, unread: null, reminders: [], routines: [], ...over })
 
@@ -70,4 +71,27 @@ test('linha do tempo: junta tudo por horas, e o seguinte é o primeiro que ainda
   assert.equal(until('15:30', '13:25'), 'daqui a 2 h 05')
   assert.equal(until('15:05', '13:05'), 'daqui a 2 h')
   assert.equal(until('13:05', '13:05'), 'agora')
+})
+
+test('lembrete rápido: lê a hora e o dia do texto', () => {
+  const now = new Date(2026, 11, 24, 15, 10)
+  const read = (text: string, fallback = '16:00') => {
+    const r = readReminder(text, fallback, now)
+    return [r.text, r.at.getDate(), clockOf(r.at), r.today]
+  }
+  assert.deepEqual(read('Ligar ao João às 18:30'), ['Ligar ao João', 24, '18:30', true])
+  assert.deepEqual(read('Amanhã às 9h levar o carro'), ['levar o carro', 25, '09:00', false])
+  assert.deepEqual(read('às 8 tomar o comprimido'), ['tomar o comprimido', 25, '08:00', false], 'já passou: é amanhã')
+  assert.deepEqual(read('Regar as 3 plantas'), ['Regar as 3 plantas', 24, '16:00', true], '«as 3 plantas» não é uma hora')
+  assert.deepEqual(read('Pagar a luz às 25'), ['Pagar a luz às 25', 24, '16:00', true])
+})
+
+test('próximas horas: começam na hora atual do sítio', () => {
+  const time = ['2026-12-24T08:00', '2026-12-24T09:00', '2026-12-24T10:00']
+  const hourly = { time, temperature_2m: [9.2, 10.6, 12], precipitation_probability: [0, null, 40], weather_code: [0, 3, 61] }
+  assert.deepEqual(nextHours(hourly, '2026-12-24T09:45'), [
+    { time: '09:00', temp: 11, rain: 0, code: 3 },
+    { time: '10:00', temp: 12, rain: 40, code: 61 },
+  ])
+  assert.deepEqual(nextHours(undefined, '2026-12-24T09:45'), [])
 })
