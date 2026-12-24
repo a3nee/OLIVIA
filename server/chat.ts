@@ -18,6 +18,7 @@ import { accessNote, STYLE, VOICE_STYLE } from './prompt.ts'
 import { ensurePxpipe } from './pxpipe.ts'
 import { nearLimit, type Limit } from './usage.ts'
 import type { Run, Turn } from './providers/types.ts'
+import { knownWords } from './agenda.ts'
 import { candidatesFor, costOf, forVoice, route, type Choice } from './router.ts'
 
 export const RUNNERS: Record<string, Run> = { 'claude-cli': runClaude, 'codex-cli': runCodex, 'antigravity-cli': runAntigravity, openai: runOpenAI }
@@ -112,6 +113,13 @@ const recentImages = (history: Message[]) =>
     .flatMap((m) => m.attachments.flatMap((a) => (a.image ? [a.image] : [])))
     .slice(-6)
 
+/** Os nomes que a pessoa usa, para o modelo desfazer o que o reconhecimento trocou. */
+function spokenWords() {
+  const own = (getSettings().vocabulary ?? '').split(/\r?\n/).map((line) => line.split(/=>|->|→|=/).at(-1)!.trim())
+  const words = [...new Set([...knownWords(), ...own])].filter(Boolean).slice(0, 80)
+  return words.length ? `Palavras que a pessoa costuma dizer: ${words.join(', ')}.` : ''
+}
+
 function systemPrompt(project: Project | undefined, userInstructions: string, memory: string, autoMemory: boolean, engine: string, access: string, actions: string, voice?: boolean) {
   return [
     'És a OLIVIA, uma assistente pessoal numa aplicação de chat. Formata as respostas em Markdown.',
@@ -121,6 +129,7 @@ function systemPrompt(project: Project | undefined, userInstructions: string, me
     access,
     actions,
     voice && VOICE_STYLE,
+    voice && spokenWords(),
     `Data e hora atuais neste computador: ${new Date().toLocaleString('pt-PT', { dateStyle: 'full', timeStyle: 'short' })}. Em formato de ações: ${new Date().toLocaleString('sv-SE').replace(' ', 'T').slice(0, 16)}.`,
     userInstructions && `Instruções do utilizador:\n${userInstructions}`,
     project && `Projeto atual: ${project.name}\n${project.instructions}`,

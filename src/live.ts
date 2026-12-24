@@ -1,14 +1,16 @@
 /**
  * Transcreve enquanto a pessoa fala: o que ainda está em aberto é reescrito de cada vez,
  * e a cada pausa o texto até lá fica fechado. Esse texto é para ir vendo: no fim a gravação
- * é transcrita inteira, porque uma hesitação a meio corta a frase e tira o contexto ao Whisper.
+ * é transcrita inteira, porque uma hesitação a meio corta a frase e tira o contexto ao modelo.
  */
+import { clean } from '../shared/hearing.ts'
+
 const RATE = 16_000
 /** Silêncio que chega para fechar um pedaço. */
 const PAUSE = 0.4
-/** Pedaços mais curtos do que isto dão pouco contexto ao Whisper. */
+/** Pedaços mais curtos do que isto dão pouco contexto ao modelo. */
 const MIN_PIECE = 2.5
-/** O Whisper ouve 30 s de cada vez: antes disso corta-se, mesmo sem pausa. */
+/** Um pedaço grande demora a rever de cada vez: antes disso corta-se, mesmo sem pausa. */
 const MAX_PIECE = 25
 /** Som novo que justifica voltar a transcrever o que está em aberto. */
 const FRESH = 0.5
@@ -26,11 +28,6 @@ export function voiced(frames: Float32Array[]) {
   const levels = frames.map(level).sort((a, b) => a - b)
   return levels[Math.floor(levels.length * 0.95)] > 4 * levels[Math.floor(levels.length * 0.1)]
 }
-
-/** O que o Whisper escreve quando ouve ruído: vem das legendas com que foi treinado. */
-const INVENTED = /^(legendas? (pela|por|da)\b.*|.*amara\.org.*|(muito )?obrigad[oa] por (assistir|verem?|terem assistido).*|inscreva-se no canal.*|\W*(m[uú]sica|aplausos|sil[eê]ncio|risos)\W*|\W+)$/i
-
-export const clean = (text: string) => (INVENTED.test(text.trim()) ? '' : text.trim())
 
 const split = (text: string) => text.split(/\s+/).filter(Boolean)
 const bare = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')

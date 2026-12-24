@@ -1,7 +1,15 @@
 import { useState } from 'react'
-import type { Settings } from '../../shared/types.ts'
+import type { Settings, VoiceId } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { speak } from '../speech.ts'
+import { MicrophoneTest } from './MicrophoneTest.tsx'
+
+const VOICES: { id: VoiceId; name: string; about: string; azure?: boolean }[] = [
+  { id: 'dii', name: 'Dii', about: 'Gerada no teu computador, sem internet. Só para uso não comercial.' },
+  { id: 'raquel', name: 'Raquel', about: 'Voz natural. O texto lido é enviado à Microsoft.', azure: true },
+  { id: 'fernanda', name: 'Fernanda', about: 'Outra voz natural. O texto lido é enviado à Microsoft.', azure: true },
+]
+const SPEEDS = [[0.85, 'Calma'], [1, 'Normal'], [1.15, 'Rápida'], [1.3, 'Muito rápida']] as const
 
 interface Props {
   settings: Settings
@@ -24,12 +32,19 @@ export function VoiceCard({ settings, save, onChange, onError }: Props) {
     }
   }
 
-  const test = async () => {
-    setStatus(settings.hasAzureKey ? 'A testar…' : 'A preparar a voz (a primeira vez descarrega 63 MB)…')
+  const current: VoiceId = settings.hasAzureKey ? (settings.voice ?? 'raquel') : 'dii'
+  const speed = settings.voiceSpeed ?? 1
+
+  /** Escolhe a voz e di-la logo, para se ouvir a diferença. */
+  const listen = async (next: Partial<Settings>) => {
+    const chosen = { ...settings, ...next }
+    const id = settings.hasAzureKey ? (chosen.voice ?? 'raquel') : 'dii'
+    setStatus(id === 'dii' ? 'A preparar a voz (a primeira vez descarrega 63 MB)…' : 'A preparar a voz…')
     try {
+      await save(chosen)
       await api('voice/test', 'POST')
-      setStatus(`A voz ${settings.hasAzureKey ? 'Raquel' : 'Dii'} está a funcionar.`)
-      speak('Olá, eu sou a Olivia. É assim que vou falar contigo.', () => {})
+      setStatus('')
+      speak('Olá, eu sou a Olivia. Amanhã tens teste de Matemática às nove e meia, queres rever a matéria?', () => {})
     } catch (e) {
       setStatus((e as Error).message)
     }
@@ -37,23 +52,36 @@ export function VoiceCard({ settings, save, onChange, onError }: Props) {
 
   return (
     <>
-    <h3>Voz atual</h3>
+    <h3>Quem fala</h3>
     <section className="card">
-      <div className="setting">
+      <div className="voices" role="group" aria-label="Voz da OLIVIA">
+        {VOICES.map((v) => (
+          <button key={v.id} aria-pressed={current === v.id} disabled={v.azure && !settings.hasAzureKey} onClick={() => void listen({ voice: v.id })}>
+            <strong>{v.name}</strong>
+            <small>{v.azure && !settings.hasAzureKey ? 'Precisa da chave do Azure, em baixo.' : v.about}</small>
+          </button>
+        ))}
+      </div>
+      <div className="setting voice-speed">
         <span>
-          {settings.hasAzureKey ? 'Raquel' : 'Dii'}
-          <small>
-            {settings.hasAzureKey
-              ? 'Português de Portugal, pelo Azure. O texto lido é enviado à Microsoft.'
-              : 'Português de Portugal, gerada no teu computador. Só para uso não comercial.'}
-          </small>
+          Velocidade
+          <small>Experimenta: ela diz uma frase de cada vez que mudas.</small>
         </span>
-        <button onClick={test}>Ouvir</button>
+        <span className="row" role="group" aria-label="Velocidade da voz">
+          {SPEEDS.map(([value, label]) => (
+            <button key={value} aria-pressed={speed === value} onClick={() => void listen({ voiceSpeed: value })}>
+              {label}
+            </button>
+          ))}
+        </span>
       </div>
       {status && <small className="hint" role="status">{status}</small>}
     </section>
 
-    <h3>Voz Raquel, pelo Azure (opcional)</h3>
+    <h3>Microfone</h3>
+    <MicrophoneTest settings={settings} save={save} />
+
+    <h3>Vozes Raquel e Fernanda, pelo Azure (opcional)</h3>
     <section className="card">
       <small className="hint">
         Cria um recurso «Speech» gratuito (F0) no portal do Azure e cola aqui a chave e a região. O texto lido passa a ser
@@ -95,6 +123,7 @@ export function VoiceCard({ settings, save, onChange, onError }: Props) {
         rows={5}
         aria-label="Vocabulário"
         placeholder={'Prospetor\nSafe Guard\nolivia = OLIVIA'}
+        key={settings.vocabulary}
         defaultValue={settings.vocabulary ?? ''}
         onBlur={(e) => save({ ...settings, vocabulary: e.target.value })}
       />

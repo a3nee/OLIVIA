@@ -1,9 +1,11 @@
 /**
  * Voz da OLIVIA, sempre feminina e em português de Portugal. Por omissão é a
- * «Dii», gerada no computador (ver piper.ts). Com uma chave do Azure Speech usa
- * a Raquel (o texto vai para a Microsoft). Enquanto a voz descarrega, ou se
+ * «Dii», gerada no computador (ver piper.ts). Com uma chave do Azure Speech há
+ * também a Raquel e a Fernanda (o texto vai para a Microsoft). Enquanto a voz descarrega, ou se
  * falhar, usa a do Google Tradutor.
  */
+import type { VoiceId } from '../shared/types.ts'
+
 const URL_BASE = 'https://translate.google.com/translate_tts'
 /** O serviço só aceita pedidos curtos. */
 const CHUNK = 200
@@ -36,12 +38,20 @@ async function fetchPart(text: string): Promise<Buffer> {
 export interface Azure {
   key: string
   region: string
+  voice?: 'raquel' | 'fernanda'
+  speed?: number
+}
+
+export interface VoiceOptions {
+  voice: VoiceId
+  speed: number
+  azure: Azure
 }
 
 const escapeXml = (text: string) =>
   text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-export async function azureSpeech(text: string, { key, region }: Azure): Promise<Buffer> {
+export async function azureSpeech(text: string, { key, region, voice = 'raquel', speed = 1 }: Azure): Promise<Buffer> {
   // A região entra no endereço: só letras e números, para a chave não ir parar a outro sítio.
   if (!/^[a-z0-9]+$/.test(region)) throw new Error('Região do Azure inválida (exemplo: westeurope).')
   const res = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
@@ -52,7 +62,7 @@ export async function azureSpeech(text: string, { key, region }: Azure): Promise
       'X-Microsoft-OutputFormat': 'audio-24khz-96kbitrate-mono-mp3',
       'User-Agent': 'OLIVIA',
     },
-    body: `<speak version="1.0" xml:lang="pt-PT"><voice name="pt-PT-RaquelNeural">${escapeXml(text)}</voice></speak>`,
+    body: `<speak version="1.0" xml:lang="pt-PT"><voice name="pt-PT-${voice === 'fernanda' ? 'Fernanda' : 'Raquel'}Neural"><prosody rate="${Math.round((speed - 1) * 100)}%">${escapeXml(text)}</prosody></voice></speak>`,
     signal: AbortSignal.timeout(TIMEOUT),
   })
   if (!res.ok) throw new Error(`O Azure respondeu ${res.status}.`)
@@ -71,8 +81,8 @@ async function googleSpeech(text: string): Promise<Buffer> {
   return Buffer.concat(audio)
 }
 
-export async function synthesize(text: string, azure?: Azure): Promise<Speech> {
-  if (azure?.key) {
+export async function synthesize(text: string, { voice, speed, azure }: VoiceOptions): Promise<Speech> {
+  if (voice !== 'dii') {
     try {
       return { audio: await azureSpeech(text, azure), type: 'audio/mpeg' }
     } catch (e) {
@@ -81,7 +91,7 @@ export async function synthesize(text: string, azure?: Azure): Promise<Speech> {
   }
   try {
     const piper = await import('./piper.ts')
-    if (piper.isReady()) return { audio: await piper.piperSpeech(text), type: 'audio/wav' }
+    if (piper.isReady()) return { audio: await piper.piperSpeech(text, speed), type: 'audio/wav' }
     // Não faz esperar quem pediu: prepara a voz para a próxima vez.
     piper.prepare().catch((e) => console.warn('Voz local indisponível:', (e as Error).message))
   } catch (e) {

@@ -26,7 +26,7 @@ export function VoiceBar({ voice }: { voice: ReturnType<typeof useVoiceMode> }) 
       <div>
         <span className="dot" />
         <span>
-          {voice.percent === null ? LABELS[state] : `A descarregar o modelo de voz (cerca de 600 MB)… ${voice.percent}%`}
+          {voice.percent === null ? LABELS[state] : `A descarregar o reconhecimento de voz (cerca de 900 MB)… ${voice.percent}%`}
         </span>
         {state === 'speaking' && <button onClick={interrupt}>Calar</button>}
         <button aria-pressed={voice.continuous} onClick={voice.toggleContinuous} title="Depois de responder, fica a ouvir-te sem teres de dizer «Olivia»">

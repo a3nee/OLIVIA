@@ -1,7 +1,7 @@
 /** Reconhece o chamamento "Olivia" no início de uma frase transcrita. */
 const NAME = 'olivia'
 const GREETING = /^\W*(?:(?:ola|ok|okay|hey|ei|oi|bom dia|boa tarde|boa noite)\W+)?/i
-/** Formas que o Whisper escreve e que estão a mais de uma letra do nome. */
+/** Formas que o reconhecimento escreve e que estão a mais de uma letra do nome. */
 const ALSO = new Set(['olivier', 'oliviia', 'holivia', 'olyvia'])
 
 /** Número de letras a trocar, tirar ou pôr para passar de uma palavra à outra. */

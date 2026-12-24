@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api.ts'
+import { clean } from '../shared/hearing.ts'
+import { openMicrophone } from './microphone.ts'
 import { createSegmenter } from './segmenter.ts'
 import { createSpeaker, nowSaying, speakingLevel, stopSpeaking, type Speaker } from './speech.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
@@ -13,7 +15,7 @@ const KEEP_TALKING = 20_000
 
 export type VoiceState = 'off' | 'starting' | 'listening' | 'awake' | 'thinking' | 'speaking'
 
-/** O que o Whisper costuma inventar quando não percebe nada. */
+/** O que o reconhecimento costuma inventar quando não percebe nada. */
 const INVENTED = /^\W*(legendas?\b.*|obrigad[oa]( por assistir.*)?|ate a proxima.*|tchau|e ai|\.+)\W*$/i
 
 function beep() {
@@ -159,7 +161,7 @@ export function useVoiceMode(
       void answer(command).catch((e) => latest.current.onError(`Modo de voz: ${e.message}`))
 
     const handle = async (heardText: Promise<string>, startedAt: number) => {
-      const text = await heardText
+      const text = clean(await heardText)
       if (!alive || !text) return
       if (INVENTED.test(text.normalize('NFD').replace(/\p{M}/gu, ''))) return
       const called = matchWake(text)
@@ -217,7 +219,7 @@ export function useVoiceMode(
     const start = async () => {
       setState('starting')
       await transcribe()
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+      const stream = await openMicrophone()
       const context = new AudioContext({ sampleRate: 16_000 })
       const vad = new Worker(new URL('./vad.worker.ts', import.meta.url), { type: 'module' })
       release = () => {
@@ -252,6 +254,8 @@ export function useVoiceMode(
       ready = true
       listen.current.now()
     }
+    // Sem uso, o modelo sai da memória: aqui tem de estar pronto para o «Olivia» seguinte.
+    const awake = setInterval(() => void transcribe().catch(() => {}), 5 * 60_000)
     // Prepara já a voz, para a primeira resposta não esperar por ela.
     void api('voice/prepare', 'POST').catch(() => {})
 
@@ -265,6 +269,7 @@ export function useVoiceMode(
       alive = false
       listen.current.now = () => {}
       clearTimeout(timer)
+      clearInterval(awake)
       release()
       stopSpeaking()
       setHeard('')

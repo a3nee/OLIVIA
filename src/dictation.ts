@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createLive } from './live.ts'
+import { openMicrophone } from './microphone.ts'
 import { onModelProgress, transcribe } from './transcribe.ts'
 import { translateToEnglish } from './translate.ts'
 
@@ -36,8 +37,8 @@ export function useDictation(onText: (text: string, settled: number) => void, on
       if (context && context.state !== 'closed') void context.close()
     }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      // O Whisper espera 16 kHz; o contexto converte o que vem do microfone.
+      stream = await openMicrophone()
+      // O modelo espera 16 kHz; o contexto converte o que vem do microfone.
       context = new AudioContext({ sampleRate: 16_000 })
       await context.audioWorklet.addModule('/mic.js')
       const node = new AudioWorkletNode(context, 'mic', { numberOfOutputs: 0 })
@@ -65,7 +66,7 @@ export function useDictation(onText: (text: string, settled: number) => void, on
               return
             }
             if (session.current !== current || text) return
-            // Em silêncio o Whisper inventa frases: esse som nem lhe chega.
+            // O silêncio nem chega a ser transcrito.
             callbacks.current.onError(heard ? 'Não percebi nada. Tenta outra vez.' : 'Não ouvi nada. Confirma o microfone.')
           },
           (e: Error) => {

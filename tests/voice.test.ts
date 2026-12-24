@@ -1,4 +1,5 @@
-import { agreement, clean, createLive, findCut, voiced } from '../src/live.ts'
+import { clean, european, normalize, pieces, tidy } from '../shared/hearing.ts'
+import { agreement, createLive, findCut, voiced } from '../src/live.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { tmpdir } from 'node:os'
@@ -7,6 +8,7 @@ import { azureSpeech, split } from '../server/tts.ts'
 import { pronounceable, speakable } from '../src/speakable.ts'
 import { createSpeaker, sentenceEnd, stopSpeaking } from '../src/speech.ts'
 import { createSegmenter } from '../src/segmenter.ts'
+import { corrections } from '../src/vocabulary.ts'
 import { isDismissal, matchWake, seemsUnfinished } from '../src/wake.ts'
 
 test('só responde quando é chamada pelo nome', () => {
@@ -230,4 +232,54 @@ test('ao parar, o texto final vem da gravação inteira e não dos pedaços', as
   const { text } = await live.done
   assert.equal(lengths.at(-1), frames.length * 512)
   assert.equal(text, `t${lengths.length}`)
+})
+
+test('limpa hesitações e muda de linha quando se pede', () => {
+  assert.equal(tidy('Hum, amanhã tenho, ãh, teste.'), 'Amanhã tenho, teste.')
+  assert.equal(tidy('Olá Rita. Novo parágrafo. Queria marcar a reunião'), 'Olá Rita.\n\nQueria marcar a reunião')
+  assert.equal(tidy('Comprei um álbum e uma humidade.'), 'Comprei um álbum e uma humidade.')
+  assert.equal(tidy('o parágrafo três'), 'o parágrafo três')
+})
+
+test('a gravação longa é cortada no silêncio e não perde som', () => {
+  const audio = new Float32Array(40 * 16_000).fill(0.2)
+  audio.fill(0, 24 * 16_000, 24.5 * 16_000)
+  const parts = pieces(audio)
+  assert.equal(parts.length, 2)
+  assert.ok(Math.abs(parts[0].length / 16_000 - 24.25) < 0.4, String(parts[0].length / 16_000))
+  assert.equal(parts[0].length + parts[1].length, audio.length)
+})
+
+test('um estalido não impede a fala baixa de subir de volume', () => {
+  const audio = new Float32Array(16_000).fill(0.02)
+  audio[5000] = 1
+  normalize(audio)
+  assert.ok(audio[0] > 0.5)
+  assert.ok(audio[5000] <= 1)
+})
+
+test('escreve como em Portugal, sem trocar palavras que já estão certas', () => {
+  assert.equal(european('De fato, a equipe econômica fez o registro.'), 'De facto, a equipa económica fez o registo.')
+  assert.equal(european('O Antônio foi ao gênio do acadêmico.'), 'O António foi ao génio do académico.')
+  assert.equal(european('O fato de não vires é mau.'), 'O facto de não vires é mau.')
+  assert.equal(european('Comprei um fato azul; dói-me o estômago; eles têm fome.'), 'Comprei um fato azul; dói-me o estômago; eles têm fome.')
+})
+
+test('aprende as palavras que a pessoa emenda, e só essas', () => {
+  assert.deepEqual(corrections('Fala com a gunça ao vez amanhã.', 'Fala com a Gonçalves amanhã.'), ['gunça ao vez = Gonçalves'])
+  assert.deepEqual(corrections('o prospeitor está pronto', 'O Prospetor está pronto.'), ['prospeitor = Prospetor'])
+  assert.deepEqual(corrections('vou a casa', 'vou à casa'), [])
+  assert.deepEqual(corrections('tudo igual', 'tudo igual'), [])
+})
+
+test('as vozes do Azure levam o nome e a velocidade certos', async () => {
+  const real = globalThis.fetch
+  let sent = ''
+  globalThis.fetch = (async (_: string, { body }: { body: string }) => ((sent = body), new Response('x'))) as never
+  try {
+    await azureSpeech('Olá & adeus', { key: 'k', region: 'westeurope', voice: 'fernanda', speed: 1.15 })
+    assert.match(sent, /pt-PT-FernandaNeural"><prosody rate="15%">Olá &amp; adeus</)
+  } finally {
+    globalThis.fetch = real
+  }
 })

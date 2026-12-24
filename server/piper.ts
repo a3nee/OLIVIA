@@ -110,7 +110,7 @@ export function wav(chunks: Float32Array[], rate: number): Buffer {
   return file
 }
 
-export async function piperSpeech(text: string): Promise<Buffer> {
+export async function piperSpeech(text: string, speed = 1): Promise<Buffer> {
   const { ort, config, session } = await prepare()
   const map: Record<string, number[]> = config.phoneme_id_map
   const rate: number = config.audio.sample_rate
@@ -125,12 +125,12 @@ export async function piperSpeech(text: string): Promise<Buffer> {
     const result = await session.run({
       input: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
       input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
-      scales: new ort.Tensor('float32', Float32Array.from([noise_scale, length_scale, noise_w]), [3]),
+      scales: new ort.Tensor('float32', Float32Array.from([noise_scale, length_scale / speed, noise_w]), [3]),
     })
     const audio = result[session.outputNames[0]].data as Float32Array
     // Volume igual em todas as frases.
     const peak = audio.reduce((max, v) => Math.max(max, Math.abs(v)), 0.01)
-    chunks.push(audio.map((v) => (v / peak) * 0.9), new Float32Array(Math.round(rate * PAUSE)))
+    chunks.push(audio.map((v) => (v / peak) * 0.9), new Float32Array(Math.round((rate * PAUSE) / speed)))
   }
   if (!chunks.length) throw new Error('Nada para ler.')
   return wav(chunks, rate)

@@ -65,6 +65,8 @@ export interface Command {
   prompt: string
 }
 
+export type VoiceId = 'dii' | 'raquel' | 'fernanda'
+
 export interface MemoryNote {
   name: string
   content: string
@@ -79,7 +81,7 @@ export interface Settings {
   memoryFolder: string
   autoMemory: boolean
   userInstructions: string
-  /** Nomes e termos que o Whisper erra: uma linha cada, «certo» ou «ouvido = certo». */
+  /** Nomes e termos que o reconhecimento de voz erra: uma linha cada, «certo» ou «ouvido = certo». */
   vocabulary?: string
   /** Mostra perguntas seguintes sugeridas depois de cada resposta. */
   suggestions?: boolean
@@ -90,6 +92,10 @@ export interface Settings {
   /** Região do Azure Speech, para a voz Raquel. A chave fica à parte, como as outras. */
   azureRegion?: string
   hasAzureKey?: boolean
+  /** Quem fala pela OLIVIA; sem escolha, a Raquel se houver chave e a Dii se não. */
+  voice?: VoiceId
+  /** 1 é o normal; de 0,7 a 1,4. */
+  voiceSpeed?: number
   assistant: AssistantSettings
 }
 

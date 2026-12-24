@@ -30,7 +30,7 @@ git push --follow-tags # o GitHub Actions compila e publica a release
 - Atalhos: Ctrl+N nova conversa, Ctrl+K procurar, Ctrl+B barra lateral, Esc parar.
 - O botão no topo de uma conversa guarda-a como nota no Obsidian.
 - **Modo de voz** (botão das barras no rodapé): diz «Olivia, …» e ela responde no chat e em voz alta. Cada pedido precisa do nome; se disseres só «Olivia», ela espera pelo pedido seguinte. Começa a falar enquanto ainda escreve, e podes interrompê-la com «Olivia, para» ou com um novo pedido. Fala com a **Dii**, uma voz feminina pt-PT gerada no próprio computador (a primeira utilização descarrega 63 MB; até lá usa a do Google Tradutor, e o texto lido é enviado ao Google).
-- **Falar:** o microfone grava e o Whisper transcreve neste PC (o áudio não sai do computador). Na primeira vez descarrega o modelo, cerca de 600 MB.
+- **Falar:** o microfone grava e a transcrição é feita neste PC, com um modelo afinado para português que não precisa de placa gráfica (o áudio não sai do computador). Na primeira vez descarrega o modelo, cerca de 900 MB. Em **Definições → Voz** escolhes o microfone, vês o que ela percebe e ensinas-lhe palavras.
 - **Anexos:** o clipe permite carregar ficheiros ou uma pasta; imagens também podem ser coladas (Ctrl+V) ou arrastadas.
 - **Projetos:** basta o nome; a pasta é criada em `Other Projects/OLIVIA/` na vault.
 - **Comandos:** escreve `/` para os pedidos guardados; editam-se em Definições.
@@ -106,3 +106,5 @@ Pede por escrito ou por voz; configura-se em **Definições**.
 GPL-3.0-or-later (ver `LICENSE`). Inclui o [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0), usado para a pronúncia.
 
 A voz [Dii](https://huggingface.co/Phoonnx/pipertts_pt-PT_dii) não é distribuída com a app: é descarregada pelo utilizador e tem a licença CC BY-NC-ND 4.0 (só uso não comercial).
+
+O reconhecimento de fala usa o [Parakeet TDT afinado para português](https://huggingface.co/OpenVoiceOS/yuriyvnv-parakeet-tdt-0.6b-pt-onnx) (CC BY 4.0, a partir de um modelo da NVIDIA), também descarregado na primeira utilização.

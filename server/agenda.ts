@@ -3,11 +3,13 @@ import { randomUUID } from 'node:crypto'
 import type { Agenda, AgendaItem, Break, DayEvent, GoogleEvent, Lesson, Notice } from '../shared/types.ts'
 import { addDays, dateOf, dayEntries, dayOff, daysBetween, findItems, keyOf, KINDS, readDate, readItem, readLesson, readLessons, toEvent, upcoming, warningFor } from '../shared/agenda.ts'
 import { ALL_DAY, clockOf } from '../shared/daySummary.ts'
-import { agendaItems, breaks, lessons } from './db.ts'
+import { agendaItems, breaks, lessons, projects } from './db.ts'
 import * as google from './google.ts'
 
 const newId = () => randomUUID().slice(0, 8)
 const own = () => ({ lessons: lessons.list(), items: agendaItems.list(), breaks: breaks.list() })
+/** Nomes que a pessoa diz muitas vezes e que o reconhecimento de voz erra. */
+export const knownWords = () => [...new Set([...lessons.list().map((l) => l.subject), ...projects.list().map((p) => p.name)])].slice(0, 40)
 export const hasAgenda = () => lessons.list().length + agendaItems.list().length > 0
 
 export function saveTimetable(raw: unknown) {

@@ -18,7 +18,7 @@ export const TABS = [
   { id: 'geral', label: 'Geral', icon: 'settings', about: 'Aspeto, arranque, atualizações e atalhos.' },
   { id: 'ilha', label: 'Ilha', icon: 'pin', about: 'A ilha do topo do ecrã: quando aparece e que aspeto tem.' },
   { id: 'modelos', label: 'Modelos', icon: 'brain', about: 'Que modelos a OLIVIA pode usar.' },
-  { id: 'voz', label: 'Voz', icon: 'voice', about: 'Como a OLIVIA fala contigo.' },
+  { id: 'voz', label: 'Voz', icon: 'voice', about: 'Como a OLIVIA te ouve e fala contigo.' },
   { id: 'assistente', label: 'Assistente', icon: 'check', about: 'Lembretes, rotinas, vigias, computador e telemóvel.' },
   { id: 'contas', label: 'Contas', icon: 'globe', about: 'E-mail e calendário.' },
   { id: 'atividade', label: 'Atividade', icon: 'clock', about: 'Estado dos fornecedores, uso por semana e o que a OLIVIA fez no teu PC.' },

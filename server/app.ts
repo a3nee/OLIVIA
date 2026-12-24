@@ -28,7 +28,7 @@ import { today } from './today.ts'
 import { agendaApi } from './agenda.ts'
 import { pluginOn } from './actions.ts'
 import { briefing } from './briefing.ts'
-import { azureSpeech, synthesize } from './tts.ts'
+import { azureSpeech, synthesize, type VoiceOptions } from './tts.ts'
 import { findCli } from './providers/process.ts'
 import { listRemoteModels } from './providers/openai.ts'
 
@@ -61,12 +61,14 @@ function guard(req: IncomingMessage) {
   if (!HOSTS.has(req.headers.host ?? '')) throw new HttpError(403, 'Host não permitido')
   const origin = req.headers.origin
   if (origin && !HOSTS.has(origin.replace(/^http:\/\//, ''))) throw new HttpError(403, 'Origem não permitida')
-  if (req.method !== 'GET' && !req.headers['content-type']?.startsWith('application/json')) {
+  // O som vai em binário: outro site também não o consegue mandar sem autorização.
+  const allowed = req.url === '/api/hear' ? 'application/octet-stream' : 'application/json'
+  if (req.method !== 'GET' && !req.headers['content-type']?.startsWith(allowed)) {
     throw new HttpError(415, 'Só são aceites pedidos JSON')
   }
 }
 
-async function body(req: IncomingMessage): Promise<any> {
+async function raw(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req) {
@@ -74,8 +76,10 @@ async function body(req: IncomingMessage): Promise<any> {
     if (size > 30_000_000) throw new HttpError(413, 'Pedido demasiado grande')
     chunks.push(chunk)
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+  return Buffer.concat(chunks)
 }
+
+const body = async (req: IncomingMessage): Promise<any> => JSON.parse((await raw(req)).toString('utf8') || '{}')
 
 function json(res: ServerResponse, value: unknown, status = 200) {
   res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -126,6 +130,17 @@ function projectFrom(input: any, current: Project): Project {
   }
 }
 
+const fromPcm = (sound: Buffer) => Float32Array.from({ length: sound.length >> 1 }, (_, i) => sound.readInt16LE(i * 2) / 32768)
+
+/** A voz escolhida; as do Azure só servem com chave. */
+function voiceOptions(): VoiceOptions {
+  const { voice, voiceSpeed, azureRegion } = getSettings()
+  const key = getKey('azure')
+  const chosen = key ? (voice ?? 'raquel') : 'dii'
+  const speed = Math.min(1.4, Math.max(0.7, Number(voiceSpeed) || 1))
+  return { voice: chosen, speed, azure: { key, region: azureRegion ?? 'westeurope', voice: chosen === 'fernanda' ? 'fernanda' : 'raquel', speed } }
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   const [resource, id, action] = path.split('/').slice(2).map(decodeURIComponent)
   const method = req.method
@@ -137,9 +152,20 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   if (resource === 'speak' && method === 'POST') {
     const text = str((await body(req)).text).trim().slice(0, 5000)
     if (!text) throw new HttpError(400, 'Nada para ler')
-    const { audio, type } = await synthesize(text, { key: getKey('azure'), region: getSettings().azureRegion ?? 'westeurope' })
+    const { audio, type } = await synthesize(text, voiceOptions())
     res.writeHead(200, { 'Content-Type': type, 'Content-Length': audio.length })
     return res.end(audio)
+  }
+
+  // Ouvir: recebe o som (mono, 16 kHz, 16 bits) e devolve o texto. Sem som, só prepara o modelo.
+  if (resource === 'hear') {
+    const ears = await import('./parakeet.ts')
+    if (method === 'GET') return json(res, ears.earsStatus())
+    if (method === 'POST') {
+      const sound = await raw(req)
+      if (!sound.length) return await ears.prepareEars(), json(res, { text: '' })
+      return json(res, { text: await ears.transcribe(fromPcm(sound)) })
+    }
   }
 
   // «Adiar 10 min» no aviso de um lembrete.
@@ -167,9 +193,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     }
     // Testa a chave: aqui um erro não passa para a voz de reserva.
     if (id === 'test' && method === 'POST') {
-      const azure = { key: getKey('azure'), region: getSettings().azureRegion ?? 'westeurope' }
-      if (azure.key) await azureSpeech('Olá.', azure)
-      // Sem chave: espera que a voz local esteja pronta.
+      const { voice, azure } = voiceOptions()
+      if (voice !== 'dii') await azureSpeech('Olá.', azure)
+      // A voz local: espera que esteja pronta.
       else await (await import('./piper.ts')).prepare()
       return json(res, {})
     }

@@ -274,7 +274,7 @@ export function Composer({ state, settings, models, modelId, busy, draftId, onCh
           {voice.state === 'recording' && <Wave level={voice.level} />}
           <span>
             {voice.percent !== null
-              ? `A descarregar o modelo de voz (só da primeira vez, cerca de 600 MB)… ${voice.percent}%`
+              ? `A descarregar o reconhecimento de voz (só da primeira vez, cerca de 900 MB)… ${voice.percent}%`
               : voice.state === 'recording'
                 ? 'Esc para cancelar'
                 : english

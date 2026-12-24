@@ -61,7 +61,7 @@ export function Wave({ level }: { level: RefObject<number> }) {
         heights.push(smooth)
         items.forEach((bar, i) => (bar.style.transform = `scaleY(${0.14 + 0.86 * heights[i]})`))
         const seconds = Math.floor((now - began) / 1000)
-        clock.current!.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+        if (clock.current) clock.current.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
       }
       frame = requestAnimationFrame(loop)
     }

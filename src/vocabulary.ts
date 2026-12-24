@@ -1,5 +1,5 @@
 /**
- * O vocabulário da pessoa: nomes e termos que o Whisper costuma errar.
+ * O vocabulário da pessoa: nomes e termos que o reconhecimento de voz costuma errar.
  * Uma linha por entrada: «Prospetor» (corrige o que soar parecido) ou «prospeitor = Prospetor» (troca exata).
  */
 const bare = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
@@ -50,6 +50,35 @@ export function applyVocabulary(text: string, vocabulary: string): string {
       words.splice(i, 2 * size - 1, `${first}${to}${last}`)
     }
     out = words.join('')
+  }
+  return out
+}
+
+/** O que a pessoa emendou, em entradas de vocabulário: «prospeitor = Prospetor». */
+export function corrections(heard: string, right: string): string[] {
+  const a = heard.split(/\s+/).filter(Boolean)
+  const b = right.split(/\s+/).filter(Boolean)
+  const trim = (words: string[]) => words.join(' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+  const out: string[] = []
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length) {
+    if (bare(a[i]) === bare(b[j])) {
+      i++
+      j++
+      continue
+    }
+    // Onde voltam a coincidir, com o menor desvio possível.
+    let next: [number, number] = [a.length - i, b.length - j]
+    for (let d = 1; d <= 6 && next[0] + next[1] > d; d++)
+      for (let x = 0; x <= d; x++)
+        if (i + x < a.length && j + d - x < b.length && bare(a[i + x]) === bare(b[j + d - x]) && x + d - x < next[0] + next[1]) next = [x, d - x]
+    const from = trim(a.slice(i, i + next[0]))
+    const to = trim(b.slice(j, j + next[1]))
+    // Palavras muito curtas («e», «a») mudadas às cegas estragavam outras frases.
+    if (bare(from).length >= 4 && to && next[0] <= 3 && next[1] <= 3) out.push(`${from} = ${to}`)
+    i += next[0]
+    j += next[1]
   }
   return out
 }
