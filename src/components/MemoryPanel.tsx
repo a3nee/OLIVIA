@@ -41,6 +41,7 @@ export function MemoryPanel({ onError }: { onError: (message: string) => void })
         <strong>Memória</strong>
       </header>
       <div className="panel">
+        <h2>Memória</h2>
         <p className="hint">
           É isto que a OLIVIA sabe sobre ti. As notas vivem no teu Obsidian; o que apagares aqui deixa de ser enviado aos
           modelos.

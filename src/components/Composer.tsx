@@ -294,7 +294,7 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
 
         {settings.mode === 'chat' && provider?.kind !== 'openai' && (
           <button className={settings.web ? 'ghost on' : 'ghost'} aria-pressed={settings.web} onClick={() => onChange({ web: !settings.web })}>
-            <Icon name="globe" /> Web
+            <Icon name="globe" /> <span className="tool-name">Web</span>
           </button>
         )}
 
@@ -305,7 +305,7 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
           onClick={() => onChange({ useMemory: !settings.useMemory })}
           title={memoryAllowed ? 'Memória do Obsidian' : 'Memória bloqueada para este fornecedor (ver Definições)'}
         >
-          <Icon name="brain" /> Memória
+          <Icon name="brain" /> <span className="tool-name">Memória</span>
         </button>
 
         {canUseFiles && (

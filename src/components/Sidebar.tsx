@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { AppState, Conversation } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import type { View } from '../App.tsx'
+import { resolveShortcuts } from '../../shared/shortcuts.ts'
 import { Icon } from './Icon.tsx'
 import { UpdateButton, UpdateNotice } from './Update.tsx'
 import { UsageButton } from './Usage.tsx'
@@ -113,11 +114,16 @@ export function Sidebar({ state, view, running, voiceOn, onVoice, onOpen, onNewC
   return (
     <aside>
       <div className="brand">
-        <img className="mark" src="/logo-small.png" alt="" /> OLIVIA
+        <img className="mark" src="/logo-small.png" alt="" /> Olivia
       </div>
-      <button className="item nav" onClick={() => onNewChat(activeFilter)} title="Ctrl+N">
-        <Icon name="plus" /> Nova conversa
+      <button className="new-chat" onClick={() => onNewChat(activeFilter)}>
+        <Icon name="plus" /> Nova conversa <kbd>{resolveShortcuts(state.settings.shortcuts).nova}</kbd>
       </button>
+      <label className="item nav search">
+        <Icon name="search" />
+        <input id="search" placeholder="Procurar" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <kbd>{resolveShortcuts(state.settings.shortcuts).procurar}</kbd>
+      </label>
 
       <button className={view.kind === 'today' ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind: 'today' })}>
         <Icon name="sun" /> Hoje
@@ -127,10 +133,6 @@ export function Sidebar({ state, view, running, voiceOn, onVoice, onOpen, onNewC
           <Icon name={kind === 'plugins' ? 'plug' : 'shapes'} /> {kind === 'plugins' ? 'Plugins' : 'Artifacts'}
         </button>
       ))}
-      <label className="item nav search" title="Ctrl+K">
-        <Icon name="search" />
-        <input id="search" placeholder="Procurar" value={search} onChange={(e) => setSearch(e.target.value)} />
-      </label>
 
       <div className="scroll">
         <h4>

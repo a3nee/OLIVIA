@@ -35,6 +35,7 @@ git push --follow-tags # o GitHub Actions compila e publica a release
 - **Projetos:** basta o nome; a pasta é criada em `Other Projects/OLIVIA/` na vault.
 - **Comandos:** escreve `/` para os pedidos guardados; editam-se em Definições.
 - **Ouvir** lê a resposta em voz alta; **com…** repete-a com outro modelo.
+- **Aparência:** tema claro, escuro ou o do Windows, e a cor de destaque (Azeitona, Mar, Coral, ou Preto e branco), em Definições → Geral.
 - **Memória** (barra lateral) mostra e edita o que a OLIVIA sabe sobre ti.
 - A pesquisa procura nos títulos e no texto das mensagens.
 - Fechar a janela deixa a OLIVIA junto ao relógio; Ctrl+Alt+O mostra ou esconde.

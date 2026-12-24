@@ -1,3 +1,5 @@
+import { applyAccent } from './accent.ts'
+
 /** Tema claro, escuro ou o do Windows. É uma preferência deste ecrã, por isso fica no browser. */
 export type Theme = 'sistema' | 'escuro' | 'claro'
 
@@ -23,5 +25,8 @@ export function setTheme(theme: Theme) {
 
 export function startTheme() {
   apply()
+  applyAccent()
+  // As outras janelas (a rápida, a ilha) acompanham a mudança.
+  window.addEventListener('storage', () => (apply(), applyAccent()))
   light.addEventListener('change', apply)
 }

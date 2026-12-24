@@ -18,9 +18,9 @@ kbd { justify-self: start; padding: 2px 8px; font: 12px 'Cascadia Code', Consola
 .themes button { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px; border-radius: 12px; border-color: var(--line); }
 .themes button[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .themes i { height: 64px; border-radius: 8px; border: 1px solid var(--line-strong); }
-.themes .escuro { background: linear-gradient(90deg, #0c0c0c 30%, #000 30%); }
-.themes .claro { background: linear-gradient(90deg, #f1f1f1 30%, #fff 30%); }
-.themes .sistema { background: linear-gradient(135deg, #fff 50%, #000 50%); }
+.themes .escuro { background: linear-gradient(90deg, #0a0b09 30%, #111210 30%); }
+.themes .claro { background: linear-gradient(90deg, #e9ecdf 30%, #fcfdfa 30%); }
+.themes .sistema { background: linear-gradient(135deg, #fcfdfa 50%, #111210 50%); }
 
 @media (max-width: 900px) {
   .settings { flex-direction: column; gap: 0; padding: 0 14px; }

@@ -1,3 +1,4 @@
+import { ACCENTS, getAccent, setAccent } from '../accent.ts'
 import { useState } from 'react'
 import { EFFORTS, type Model, type Provider, type Settings } from '../../shared/types.ts'
 import { api } from '../api.ts'
@@ -32,6 +33,7 @@ const THEMES: { id: Theme; label: string }[] = [
 
 function Appearance() {
   const [current, setCurrent] = useState(getTheme)
+  const [accent, pickAccent] = useState(getAccent)
   return (
     <>
       <h3>Aparência</h3>
@@ -49,6 +51,24 @@ function Appearance() {
             {t.label}
           </button>
         ))}
+      </div>
+      <div className="card accents">
+        <strong>Cor</strong>
+        <div className="row">
+          {ACCENTS.map((a) => (
+            <button
+              key={a.id}
+              aria-pressed={accent === a.id}
+              onClick={() => {
+                setAccent(a.id)
+                pickAccent(a.id)
+              }}
+            >
+              <i data-accent={a.id} />
+              {a.label}
+            </button>
+          ))}
+        </div>
       </div>
     </>
   )

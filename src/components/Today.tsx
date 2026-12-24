@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import type { AppState, Briefing } from '../../shared/types.ts'
 import { summarize } from '../../shared/daySummary.ts'
 import { api } from '../api.ts'
@@ -43,14 +43,24 @@ export function Today({ state, running, onChat, onSettings, onError }: Props) {
   const greeting = h < 6 || h >= 20 ? 'Boa noite' : h < 13 ? 'Bom dia' : 'Boa tarde'
   const recent = state.conversations.filter((c) => !running.includes(c.id) && !c.private).slice(0, 3)
   const tasks = state.conversations.filter((c) => running.includes(c.id))
+  const clock = `${String(h).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
   // Agenda, lembretes e rotinas numa só linha do tempo.
   const timeline = data
     ? [
         ...(data.events ?? []).map((e) => ({ time: e.time, text: e.title, note: e.place, kind: 'evento', past: e.past })),
         ...data.reminders.map((r) => ({ time: r.time, text: r.text, note: '', kind: 'lembrete', past: false })),
-        ...data.routines.map((r) => ({ time: r.time, text: r.text, note: '', kind: 'rotina', past: false })),
+        ...data.routines.map((r) => ({ time: r.time, text: r.text, note: '', kind: 'rotina', past: r.time < clock })),
       ].sort((a, b) => (a.time === 'Dia inteiro' ? -1 : b.time === 'Dia inteiro' ? 1 : a.time.localeCompare(b.time)))
     : []
+  // Onde vai o «agora»: antes da primeira coisa que ainda não passou.
+  const at = timeline.findIndex((t) => t.time !== 'Dia inteiro' && t.time >= clock)
+  const nowAt = at < 0 ? timeline.length : at
+  const nowLine = (
+    <li key="agora" className="now">
+      <time>{clock}</time>
+      <span>Agora</span>
+    </li>
+  )
   const w = data?.weather
   const look = w && sky(w.code, h >= 20 || h < 7)
   const summary = data ? summarize(data, h) : ''
@@ -93,7 +103,9 @@ export function Today({ state, running, onChat, onSettings, onError }: Props) {
             {timeline.length ? (
               <ul className="t-timeline">
                 {timeline.map((t, i) => (
-                  <li key={i} className={t.past ? 'past' : ''}>
+                  <Fragment key={i}>
+                  {i === nowAt && nowLine}
+                  <li className={t.past ? 'past' : ''}>
                     <time>{t.time}</time>
                     <span>
                       {t.text}
@@ -101,7 +113,9 @@ export function Today({ state, running, onChat, onSettings, onError }: Props) {
                     </span>
                     {t.kind !== 'evento' && <em>{t.kind}</em>}
                   </li>
+                  </Fragment>
                 ))}
+                {nowAt === timeline.length && nowLine}
               </ul>
             ) : (
               data && <p className="t-empty">Nada marcado. Dia livre.</p>
@@ -187,7 +201,8 @@ export function Today({ state, running, onChat, onSettings, onError }: Props) {
             <div>
               {recent.map((c) => (
                 <button key={c.id} onClick={() => onChat(c.id)} title={c.title}>
-                  {c.title}
+                  <span>{c.title}</span>
+                  <small>{new Date(c.updatedAt).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })}</small>
                 </button>
               ))}
             </div>

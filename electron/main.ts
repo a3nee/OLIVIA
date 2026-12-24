@@ -121,9 +121,10 @@ function updateMini() {
 
 ipcMain.on('theme', (event, light) => {
   if (new URL(event.senderFrame!.url).origin !== origin || !window) return
-  const color = light === true ? '#ffffff' : '#000000'
+  // Têm de ser iguais ao --bg de src/polish.css.
+  const color = light === true ? '#fcfdfa' : '#111210'
   window.setBackgroundColor(color)
-  window.setTitleBarOverlay({ color, symbolColor: light === true ? '#000000' : '#ffffff', height: 47 })
+  window.setTitleBarOverlay({ color, symbolColor: light === true ? '#1a1c15' : '#ffffff', height: 47 })
 })
 
 ipcMain.on('voice-state', (event, state, heard) => {
@@ -168,9 +169,9 @@ function createWindow() {
     ...bounds,
     minWidth: 420,
     minHeight: 500,
-    backgroundColor: '#000000',
+    backgroundColor: '#111210',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#000000', symbolColor: '#ffffff', height: 47 },
+    titleBarOverlay: { color: '#111210', symbolColor: '#ffffff', height: 47 },
     autoHideMenuBar: true,
     show: false,
     webPreferences: {

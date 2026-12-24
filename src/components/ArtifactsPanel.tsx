@@ -90,6 +90,7 @@ export function ArtifactsPanel({ onOpen, onError }: { onOpen: (conversationId: s
           </>
         ) : (
           <>
+            <h2>Artifacts</h2>
             <div className="row">
               {FILTERS.map((f) => (
                 <button key={f.id} className={filter === f.id ? 'primary' : ''} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>

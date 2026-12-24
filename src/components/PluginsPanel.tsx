@@ -133,6 +133,7 @@ export function PluginsPanel({ settings, onChange, onConfigure, onError }: Props
         <strong>Plugins</strong>
       </header>
       <div className="panel wide">
+        <h2>Plugins</h2>
         <p className="hint">O que a OLIVIA sabe fazer além de conversar. Desligado, ela deixa de o usar.</p>
         {GROUPS.map((group) => (
           <div key={group} className="group">

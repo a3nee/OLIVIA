@@ -10,6 +10,7 @@ import { Dropdown } from './Dropdown.tsx'
 import { Icon } from './Icon.tsx'
 import { Markdown } from './Markdown.tsx'
 import { Opinion } from './Opinion.tsx'
+import { Rosette } from './Rosette.tsx'
 import { Preview, usePreview } from './Preview.tsx'
 import { Answer } from './Questions.tsx'
 
@@ -263,6 +264,7 @@ export function Chat(props: Props) {
   return (
     <div className="chat-split">
     <div className={empty ? 'chat is-empty' : 'chat'}>
+      {empty && <Rosette />}
       <header className="bar">
         <strong>{conversation?.title ?? 'Nova conversa'}</strong>
         {project && <span className="chip">{project.name}</span>}
@@ -308,18 +310,9 @@ export function Chat(props: Props) {
       >
         {empty && (
           <div className="empty">
-            <img className="mark big" src="/logo.png" alt="" />
             <h1>{isPrivate ? 'Conversa privada' : (<><span>{greeting}.</span> Em que posso ajudar?</>)}</h1>
             {isPrivate && <p className="private-note">Não usa nem grava memória, e apaga-se quando saíres daqui.</p>}
-            {enabled.length ? (
-              <div className="suggestions">
-                {IDEAS.map((idea) => (
-                  <button key={idea.title} onClick={() => window.dispatchEvent(new CustomEvent('olivia:prefill', { detail: idea.text }))}>
-                    {idea.title}
-                  </button>
-                ))}
-              </div>
-            ) : (
+            {!enabled.length && (
               <button className="primary" onClick={props.onSettings}>
                 Ativar um modelo
               </button>
@@ -500,6 +493,15 @@ export function Chat(props: Props) {
         onBackground={(content) => props.onBackground(content, modelId, settings.projectId)}
         onError={props.onError}
       />
+      {empty && enabled.length > 0 && (
+        <div className="suggestions">
+          {IDEAS.map((idea) => (
+            <button key={idea.title} onClick={() => window.dispatchEvent(new CustomEvent('olivia:prefill', { detail: idea.text }))}>
+              <Icon name={idea.icon} /> {idea.title}
+            </button>
+          ))}
+        </div>
+      )}
       {comparing && conversationId && (
         <Opinion conversationId={conversationId} message={comparing} models={enabled} settings={state.settings} onClose={() => setComparing(null)} />
       )}
@@ -548,12 +550,12 @@ function Why({ error }: { error: string }) {
 }
 
 const IDEAS = [
-  { title: 'Criar um projeto', text: 'Faz-me um projeto: ' },
-  { title: 'Gerar uma imagem', text: 'Gera uma imagem: ' },
-  { title: 'Criar um logótipo', text: 'Cria um logótipo em SVG para ' },
-  { title: 'Resumir um texto', text: 'Resume este texto: ' },
-  { title: 'Escrever um email', text: 'Ajuda-me a escrever um email sobre ' },
-  { title: 'Explicar um conceito', text: 'Explica-me ' },
+  { icon: 'folder', title: 'Criar um projeto', text: 'Faz-me um projeto: ' },
+  { icon: 'image', title: 'Gerar uma imagem', text: 'Gera uma imagem: ' },
+  { icon: 'shapes', title: 'Criar um logótipo', text: 'Cria um logótipo em SVG para ' },
+  { icon: 'text', title: 'Resumir um texto', text: 'Resume este texto: ' },
+  { icon: 'mail', title: 'Escrever um email', text: 'Ajuda-me a escrever um email sobre ' },
+  { icon: 'bulb', title: 'Explicar um conceito', text: 'Explica-me ' },
 ] as const
 
 const STEP_LABELS: [RegExp, string][] = [
@@ -637,7 +639,7 @@ function Who({ label, effort }: { label: string; effort: Message['effort'] }) {
   return (
     <div className="who">
       <img src="/logo-small.png" alt="" />
-      <b>OLIVIA</b>
+      <b>Olivia</b>
       {meta && (
         <span className="who-meta" title={how === 'Auto' ? 'Escolhido pelo modo Auto' : how === 'Voz' ? 'Pedido por voz' : undefined}>
           {how === 'Voz' && <Icon name="mic" />}

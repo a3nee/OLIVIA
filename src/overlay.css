@@ -4,7 +4,7 @@ html.overlay, html.overlay body, html.overlay #root {
   overflow: hidden;
   height: 100%;
 }
-html.overlay body { user-select: none; font-family: 'Inter Variable', system-ui, sans-serif; color: #f4f4f4; }/* ---- A ilha: o único sítio onde a OLIVIA aparece por cima dos outros programas ---- */
+html.overlay body { user-select: none; font-family: 'Onest Variable', system-ui, sans-serif; color: #f4f4f4; }/* ---- A ilha: o único sítio onde a OLIVIA aparece por cima dos outros programas ---- */
 
 
 
