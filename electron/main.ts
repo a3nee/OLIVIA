@@ -81,10 +81,10 @@ $w.ToInt64()
   return { image: await captureScreen(), title: 'ecrã inteiro (não havia outra janela à frente)' }
 }
 
-/** Um ponto no canto do ecrã que mostra se está a ouvir, a pensar ou a falar. */
+/** O logótipo no canto do ecrã: abre a OLIVIA, e o anel mostra se está a ouvir, a pensar ou a falar. */
 let mini: BrowserWindow | undefined
 let voiceState = 'off'
-const COLORS: Record<string, string> = { starting: '#555', listening: '#888', awake: '#4ade80', thinking: '#facc15', speaking: '#60a5fa' }
+const COLORS: Record<string, string> = { starting: '#555', listening: '#8a8d84', awake: '#4ade80', thinking: '#facc15', speaking: '#60a5fa' }
 
 function updateMini() {
   overlays?.voice()
@@ -94,10 +94,10 @@ function updateMini() {
   if (!mini || mini.isDestroyed()) {
     const { x, y, width, height } = screen.getPrimaryDisplay().workArea
     mini = new BrowserWindow({
-      width: 44,
-      height: 44,
-      x: x + width - 60,
-      y: y + height - 60,
+      width: 56,
+      height: 56,
+      x: x + width - 68,
+      y: y + height - 68,
       frame: false,
       transparent: true,
       resizable: false,
@@ -107,7 +107,8 @@ function updateMini() {
       show: false,
     })
     // Arrastável pela borda; carregar no centro abre a OLIVIA.
-    const page = `<body style="margin:0;-webkit-app-region:drag;display:grid;place-items:center;height:100vh"><a href="olivia:open" title="OLIVIA" style="-webkit-app-region:no-drag;width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 8px #000"></a></body>`
+    const logo = readFileSync(join(import.meta.dirname, '..', 'dist', 'logo-small.png')).toString('base64')
+    const page = `<body style="margin:0;-webkit-app-region:drag;display:grid;place-items:center;height:100vh;overflow:hidden"><a href="olivia:open" title="Abrir a OLIVIA" aria-label="Abrir a OLIVIA" style="-webkit-app-region:no-drag;box-sizing:border-box;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#0b0c0a;border:2px solid;box-shadow:0 2px 7px #0009;transition:border-color .2s"><img src="data:image/png;base64,${logo}" alt="" draggable="false" style="width:26px;height:26px"></a></body>`
     mini.webContents.on('will-navigate', (event) => {
       event.preventDefault()
       showWindow()
@@ -115,8 +116,8 @@ function updateMini() {
     mini.webContents.on('did-finish-load', updateMini)
     void mini.loadURL(`data:text/html,${encodeURIComponent(page)}`)
   }
-  const color = COLORS[voiceState] ?? '#888'
-  void mini.webContents.executeJavaScript(`document.querySelector('a').style.background='${color}'`)
+  const color = COLORS[voiceState] ?? '#8a8d84'
+  void mini.webContents.executeJavaScript(`document.querySelector('a').style.borderColor='${color}'`)
   mini.showInactive()
 }
 
