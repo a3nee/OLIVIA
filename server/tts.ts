@@ -1,6 +1,6 @@
 /**
  * Voz da OLIVIA, sempre feminina e em português de Portugal. Por omissão é a
- * «Dii», gerada no computador (ver piper.ts), como a «F07» (ver lisboa.ts). Com uma chave do Azure Speech há
+ * «F07», gerada no computador (ver lisboa.ts), como a «Dii» (ver piper.ts). Com uma chave do Azure Speech há
  * também a Raquel e a Fernanda (o texto vai para a Microsoft). Enquanto a voz descarrega, ou se
  * falhar, usa a do Google Tradutor.
  */
@@ -83,14 +83,14 @@ async function googleSpeech(text: string): Promise<Buffer> {
 
 export const isCloud = (voice: VoiceId) => voice === 'raquel' || voice === 'fernanda'
 
-/** A voz gerada neste computador; é a Dii que substitui as do Azure quando falham. */
+/** A voz gerada neste computador; é a F07 que substitui as do Azure quando falham. */
 export async function localVoice(voice: VoiceId) {
-  if (voice === 'f07') {
-    const lisboa = await import('./lisboa.ts')
-    return { prepare: lisboa.prepare, isReady: lisboa.isReady, speech: lisboa.lisboaSpeech }
+  if (voice === 'dii') {
+    const piper = await import('./piper.ts')
+    return { prepare: piper.prepare, isReady: piper.isReady, speech: piper.piperSpeech }
   }
-  const piper = await import('./piper.ts')
-  return { prepare: piper.prepare, isReady: piper.isReady, speech: piper.piperSpeech }
+  const lisboa = await import('./lisboa.ts')
+  return { prepare: lisboa.prepare, isReady: lisboa.isReady, speech: lisboa.lisboaSpeech }
 }
 
 export async function synthesize(text: string, { voice, speed, azure }: VoiceOptions): Promise<Speech> {

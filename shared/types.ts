@@ -92,7 +92,7 @@ export interface Settings {
   /** Região do Azure Speech, para a voz Raquel. A chave fica à parte, como as outras. */
   azureRegion?: string
   hasAzureKey?: boolean
-  /** Quem fala pela OLIVIA; sem escolha, a Raquel se houver chave e a Dii se não. */
+  /** Quem fala pela OLIVIA; sem escolha, a Raquel se houver chave e a F07 se não. */
   voice?: VoiceId
   /** 1 é o normal; de 0,7 a 1,4. */
   voiceSpeed?: number

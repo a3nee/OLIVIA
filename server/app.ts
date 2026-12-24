@@ -136,8 +136,8 @@ const fromPcm = (sound: Buffer) => Float32Array.from({ length: sound.length >> 1
 function voiceOptions(): VoiceOptions {
   const { voice, voiceSpeed, azureRegion } = getSettings()
   const key = getKey('azure')
-  const wanted = voice ?? (key ? 'raquel' : 'dii')
-  const chosen = isCloud(wanted) && !key ? 'dii' : wanted
+  const wanted = voice ?? (key ? 'raquel' : 'f07')
+  const chosen = isCloud(wanted) && !key ? 'f07' : wanted
   const speed = Math.min(1.4, Math.max(0.7, Number(voiceSpeed) || 1))
   return { voice: chosen, speed, azure: { key, region: azureRegion ?? 'westeurope', voice: chosen === 'fernanda' ? 'fernanda' : 'raquel', speed } }
 }

@@ -10,10 +10,10 @@ const VOICES: { id: VoiceId; name: string; about: string; size?: number; azure?:
   { id: 'raquel', name: 'Raquel', about: 'Voz natural. O texto lido é enviado à Microsoft.', azure: true },
   { id: 'fernanda', name: 'Fernanda', about: 'Outra voz natural. O texto lido é enviado à Microsoft.', azure: true },
 ]
-/** A que fala mesmo: as do Azure, sem chave, dão lugar à Dii. */
+/** A que fala mesmo: as do Azure, sem chave, dão lugar à F07. */
 const voiceOf = ({ voice, hasAzureKey }: Settings): VoiceId => {
-  const wanted = voice ?? (hasAzureKey ? 'raquel' : 'dii')
-  return VOICES.find((v) => v.id === wanted)?.azure && !hasAzureKey ? 'dii' : wanted
+  const wanted = voice ?? (hasAzureKey ? 'raquel' : 'f07')
+  return VOICES.find((v) => v.id === wanted)?.azure && !hasAzureKey ? 'f07' : wanted
 }
 const SPEEDS = [[0.85, 'Calma'], [1, 'Normal'], [1.15, 'Rápida'], [1.3, 'Muito rápida']] as const
 
