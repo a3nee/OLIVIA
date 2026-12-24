@@ -105,6 +105,8 @@ export interface AssistantSettings {
   startup: boolean
   /** Mostrar o resumo do dia no topo do ecrã quando o Windows arranca. */
   briefing: boolean
+  /** Localidade para o tempo (escolhida no ecrã Hoje). */
+  place: string
   /** Endereços, domínios ou nomes cujos e-mails valem um aviso. */
   importantSenders: string
   /** Capacidades desligadas na página Plugins. */
@@ -188,6 +190,26 @@ export interface Today {
   reminders: Reminder[]
   routines: Routine[]
 }
+
+/** Dia da previsão do tempo. */
+export interface ForecastDay {
+  /** «Hoje», «Amanhã» ou o dia da semana. */
+  label: string
+  code: number
+  min: number
+  max: number
+  rain: number
+}
+
+/** Cartões que aparecem no canto do ecrã, por cima dos outros programas. */
+export type Card =
+  | { kind: 'weather'; place: string; now: number; feels: number; code: number; min: number; max: number; rain: number; days: ForecastDay[] }
+  | { kind: 'agenda'; title: string; events: { time: string; title: string; place: string; past: boolean }[] }
+  | { kind: 'timer'; label: string; endsAt: number; seconds: number }
+  | { kind: 'timers-cancel' }
+  | { kind: 'note'; title: string; text: string }
+  /** Confirmação rápida de uma ação; só aparece se a OLIVIA não estiver à frente. */
+  | { kind: 'done'; title: string; text: string }
 
 /** O resumo do dia: cada parte é null quando não está ligada ou falhou. */
 export interface Briefing {

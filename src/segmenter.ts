@@ -8,7 +8,7 @@ const MIN_LEVEL = 0.006
 /** Uma pausa: já se pode ir transcrevendo, mas a pessoa pode continuar. */
 const PAUSE = 0.6
 /** Silêncio que dá a frase por acabada, e o que se espera se ela parecer a meio. */
-const END_SILENCE = 1.8
+const END_SILENCE = 1.5
 const LONG_SILENCE = 3.2
 const MIN_SPEECH = 0.35
 const MAX_LENGTH = 30

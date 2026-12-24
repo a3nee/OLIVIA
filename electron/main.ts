@@ -24,6 +24,9 @@ async function startBackend() {
   if (process.platform === 'win32') host.captureWindow = captureWindow
   host.readClipboard = readClipboard
   host.writeClipboard = (text) => void clipboard.writeText(text)
+  host.showCard = (card) => overlays?.card(card)
+  host.showBriefing = () => overlays?.briefing()
+  host.screenLook = (on) => overlays?.look(on)
   // Só a app instalada: em desenvolvimento ficaria o Electron a arrancar com o Windows.
   host.setStartup = (on) => {
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] })

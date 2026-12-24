@@ -90,6 +90,13 @@ export function App() {
     return () => clearInterval(timer)
   }, [reload])
 
+  // A localidade fica no browser (ecrã Hoje); o servidor precisa dela para o tempo pedido por voz.
+  const serverPlace = state?.settings.assistant.place
+  useEffect(() => {
+    const place = localStorage.getItem('place') ?? ''
+    if (serverPlace !== undefined && place && place !== serverPlace) void api('place', 'PUT', { place }).catch(() => {})
+  }, [serverPlace])
+
   // O resumo do dia (no topo do ecrã) pede para abrir o Hoje.
   useEffect(() => window.olivia?.onOpenToday?.(() => setView({ kind: 'today' })), [])
 

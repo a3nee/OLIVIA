@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Briefing } from '../shared/types.ts'
-import { summarize } from '../src/daySummary.ts'
+import { summarize } from '../shared/daySummary.ts'
 
 const day = (over: Partial<Briefing> = {}): Briefing => ({ weather: null, events: null, unread: null, reminders: [], routines: [], ...over })
 

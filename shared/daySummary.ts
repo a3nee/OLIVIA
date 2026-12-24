@@ -1,4 +1,4 @@
-import type { Briefing as Data } from '../shared/types.ts'
+import type { Briefing as Data } from './types.ts'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 

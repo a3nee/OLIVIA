@@ -174,6 +174,13 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     return json(res, await today((new URL(req.url!, 'http://localhost').searchParams.get('local') ?? '').slice(0, 100)))
   }
 
+  // A localidade é escolhida no ecrã Hoje; as ações do tempo precisam dela.
+  if (resource === 'place' && method === 'PUT') {
+    const settings = getSettings()
+    saveSettings({ ...settings, assistant: { ...settings.assistant, place: str((await body(req)).place).trim().slice(0, 100) } })
+    return json(res, {})
+  }
+
   if (resource === 'briefing' && method === 'GET') {
     return json(res, await briefing((new URL(req.url!, 'http://localhost').searchParams.get('local') ?? '').slice(0, 100)))
   }

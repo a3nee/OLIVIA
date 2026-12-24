@@ -14,6 +14,18 @@ contextBridge.exposeInMainWorld('olivia', {
     size: (height) => ipcRenderer.send('overlay-size', height),
     bubbleClick: () => ipcRenderer.send('bubble-click'),
     closeBriefing: () => ipcRenderer.send('briefing-close'),
+    cardsSize: (height) => ipcRenderer.send('cards-size', height),
+    onGlow: (listener) => {
+      const handler = (_event, on) => listener(on)
+      ipcRenderer.on('glow', handler)
+      return () => ipcRenderer.off('glow', handler)
+    },
+    openMain: () => ipcRenderer.send('cards-open'),
+    onCard: (listener) => {
+      const handler = (_event, card) => listener(card)
+      ipcRenderer.on('card', handler)
+      return () => ipcRenderer.off('card', handler)
+    },
     openToday: () => ipcRenderer.send('briefing-open'),
     onBubble: (listener) => {
       const handler = (_event, payload) => listener(payload)

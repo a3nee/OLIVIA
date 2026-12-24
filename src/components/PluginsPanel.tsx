@@ -61,6 +61,7 @@ export function PluginsPanel({ settings, onChange, onConfigure, onError }: Props
     { id: 'whatsapp', group: 'Abrir', name: 'WhatsApp', icon: 'copy', about: 'Prepara a mensagem; quem a envia és tu.' },
     { id: 'computador', group: 'OLIVIA', name: 'Computador', icon: 'sidebar', about: 'Abre aplicações e páginas, mexe no som e bloqueia.' },
     { id: 'ecra', group: 'OLIVIA', name: 'Ver o ecrã', icon: 'search', about: 'Olha para o ecrã quando perguntares por ele.' },
+    { id: 'janelas', group: 'OLIVIA', name: 'Janelas no ecrã', icon: 'columns', about: 'Resumo do dia, tempo, agenda, temporizadores e notas por cima dos outros programas.' },
     { id: 'copiado', group: 'OLIVIA', name: 'O que copiaste', icon: 'copy', about: 'Traduz, resume ou responde ao texto copiado.' },
     { id: 'lembretes', group: 'OLIVIA', name: 'Lembretes e rotinas', icon: 'check', about: 'Alarmes, lembretes e pedidos que correm sozinhos.', configure: 'assistente' },
     { id: 'vigiar', group: 'OLIVIA', name: 'Vigiar', icon: 'refresh', about: 'Verifica na web e avisa quando acontece.', configure: 'assistente' },

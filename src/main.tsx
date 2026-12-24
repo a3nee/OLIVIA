@@ -3,6 +3,8 @@ import { App } from './App.tsx'
 import { Quick } from './Quick.tsx'
 import { Bubble } from './Bubble.tsx'
 import { Briefing } from './Briefing.tsx'
+import { Cards } from './Cards.tsx'
+import { Glow } from './Glow.tsx'
 import '@fontsource-variable/inter'
 import './styles.css'
 import './answer.css'
@@ -16,6 +18,6 @@ if (window.olivia) document.documentElement.classList.add('desktop')
 
 startTheme()
 
-const PAGES: Record<string, () => React.ReactNode> = { '#rapido': () => <Quick />, '#bolha': () => <Bubble />, '#resumo': () => <Briefing /> }
+const PAGES: Record<string, () => React.ReactNode> = { '#rapido': () => <Quick />, '#bolha': () => <Bubble />, '#resumo': () => <Briefing />, '#cartoes': () => <Cards />, '#ecra': () => <Glow /> }
 
 createRoot(document.getElementById('root')!).render((PAGES[location.hash] ?? (() => <App />))())

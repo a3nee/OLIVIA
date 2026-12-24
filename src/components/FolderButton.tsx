@@ -13,6 +13,10 @@ declare global {
         size: (height: number) => void
         bubbleClick: () => void
         closeBriefing: () => void
+        cardsSize?: (height: number) => void
+        onGlow?: (listener: (on: boolean) => void) => () => void
+        openMain?: () => void
+        onCard?: (listener: (card: import('../../shared/types.ts').Card) => void) => () => void
         openToday: () => void
         onBubble: (listener: (payload: { state: string; heard: string }) => void) => () => void
         onLevel: (listener: (level: number) => void) => () => void

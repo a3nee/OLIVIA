@@ -85,7 +85,7 @@ const defaultCommands = () => [
   { name: 'lento', prompt: 'O meu PC está lento: vê o que mais pesa agora (memória e processador) e diz-me, em palavras simples, o que posso fechar e o que fazer:' },
 ]
 
-const assistantDefaults = () => ({ pcControl: true, documentsFolder: '', googleClientId: '', phone: false, startup: true, briefing: true, importantSenders: '', disabledPlugins: [] as string[], skills: [] as Skill[] })
+const assistantDefaults = () => ({ pcControl: true, documentsFolder: '', googleClientId: '', phone: false, startup: true, briefing: true, place: '', importantSenders: '', disabledPlugins: [] as string[], skills: [] as Skill[] })
 
 const antigravityProvider = (): Provider => ({ id: 'antigravity', name: 'Gemini (subscrição)', kind: 'antigravity-cli', enabled: false, allowMemory: true })
 

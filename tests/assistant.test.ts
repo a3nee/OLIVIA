@@ -580,3 +580,29 @@ test('registo de ações e uso por semana', async () => {
   assert.ok(week.at(-1)!.actions >= 1)
   assert.equal(new Date(weekStart(Date.now())).getDay(), 1)
 })
+
+test('janelas: temporizador, nota, confirmação e só na app de PC', async () => {
+  const { host } = await import('../server/host.ts')
+  assert.equal((await runAction({ acao: 'janela.temporizador', minutos: 5 }, 'app', false, yes)).ok, false, 'sem Electron não há janelas')
+  const shown: any[] = []
+  host.showCard = (card) => void shown.push(card)
+  try {
+    const timer = await runAction({ acao: 'janela.temporizador', minutos: 1, segundos: 30, nome: 'Massa' }, 'app', false, yes)
+    assert.equal(timer.ok, true)
+    assert.equal(timer.text, 'Temporizador de 1 min e 30 s a contar.')
+    assert.equal(shown[0].kind, 'timer')
+    assert.equal(shown[0].seconds, 90)
+    assert.equal((await runAction({ acao: 'janela.temporizador', minutos: 0 }, 'app', false, yes)).ok, false)
+    await runAction({ acao: 'janela.temporizador', cancelar: true }, 'app', false, yes)
+    assert.equal(shown.at(-1).kind, 'timers-cancel')
+    await runAction({ acao: 'janela.mostrar', titulo: 'Compras', texto: '- leite\n- pão' }, 'app', false, yes)
+    assert.deepEqual(shown.at(-1), { kind: 'note', title: 'Compras', text: '- leite\n- pão' })
+    // Uma ação que corre bem deixa uma confirmação no canto.
+    await runAction({ acao: 'lembrete.criar', texto: 'Ligar à mãe', quando: new Date(Date.now() + 3_600_000).toISOString() }, 'app', false, no)
+    assert.equal(shown.at(-1).kind, 'done')
+    assert.equal(shown.at(-1).title, 'Lembrete marcado')
+    assert.match(actionsNote('app'), /janela\.tempo/)
+  } finally {
+    delete host.showCard
+  }
+})

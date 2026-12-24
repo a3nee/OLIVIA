@@ -26,6 +26,10 @@ function Section({ icon, title, children }: { icon: IconName; title: string; chi
 
 export function Today({ state, running, onChat, onSettings, onError }: Props) {
   const [place, setPlace] = useState(() => localStorage.getItem('place') ?? '')
+  // O servidor também precisa dela, para a OLIVIA saber o tempo quando lho pedes.
+  useEffect(() => {
+    if (place !== state.settings.assistant.place) void api('place', 'PUT', { place }).catch(() => {})
+  }, [place])
   const [typed, setTyped] = useState('')
   const [data, setData] = useState<Data | null>(null)
   const load = useCallback(() => {

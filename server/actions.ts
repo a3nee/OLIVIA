@@ -15,6 +15,9 @@ import { readDrive, searchDrive } from './drive.ts'
 import * as services from './services.ts'
 import { enabledSkills, useSkill } from './skills.ts'
 import { addReminder, addRoutine, addWatch, parseDate, REPEATS } from './schedule.ts'
+import { briefing } from './briefing.ts'
+import { dayBounds } from './today.ts'
+import { summarize } from '../shared/daySummary.ts'
 
 /** 'watch' não pode fazer nada: só lê a web, e a web pode mentir. */
 export type Source = 'app' | 'phone' | 'routine' | 'watch'
@@ -54,6 +57,18 @@ const when = (at: number) => new Date(at).toLocaleString('pt-PT', { dateStyle: '
 const pcOn = () => getSettings().assistant.pcControl && process.platform === 'win32'
 
 const browser = () => process.platform === 'win32'
+const cards = () => Boolean(host.showCard)
+const place = (a: any) => str(a.local).trim() || getSettings().assistant.place
+const hm = (at: number) => new Date(at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
+
+/** «Hoje», «Amanhã» ou a data por extenso. */
+function dayTitle(day: Date) {
+  const today = dayBounds(new Date()).start.getTime()
+  const diff = Math.round((dayBounds(day).start.getTime() - today) / 86_400_000)
+  if (diff === 0) return 'Agenda de hoje'
+  if (diff === 1) return 'Agenda de amanhã'
+  return `Agenda de ${day.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}`
+}
 const search = (base: string, query: unknown) => pc.openSite(`${base}${encodeURIComponent(str(query))}`)
 
 const ACTIONS: Record<string, Action> = {
@@ -97,7 +112,7 @@ const ACTIONS: Record<string, Action> = {
     },
   },
   'lembrete.criar': {
-    help: '{"texto","quando":"2026-01-31T18:00","repetir":""|"dia"|"semana"|"util"} — lembretes, alarmes e temporizadores',
+    help: '{"texto","quando":"2026-01-31T18:00","repetir":""|"dia"|"semana"|"util"} — lembretes e alarmes a uma hora certa',
     run: (a) => {
       const repeat = REPEATS.includes(a.repetir) ? (a.repetir as Repeat) : ''
       const r = addReminder(str(a.texto) || 'Alarme', parseDate(a.quando), repeat)
@@ -260,7 +275,10 @@ const ACTIONS: Record<string, Action> = {
     read: true,
     untrusted: true,
     available: () => Boolean(host.captureScreen),
-    run: async () => ({ text: 'Segue em anexo a imagem do ecrã.', image: await host.captureScreen!() }),
+    run: async () => {
+      host.screenLook?.(true)
+      return { text: 'Segue em anexo a imagem do ecrã. Olha mesmo para ela: descreve e reconhece o que lá está (pessoas, texto, imagens).', image: await host.captureScreen!() }
+    },
   },
   'ecra.janela': {
     help: '{} — vê só a janela em que a pessoa está (só quando pedirem: «vê esta janela», «olha para isto», «o que achas disto que tenho aberto»)',
@@ -268,8 +286,76 @@ const ACTIONS: Record<string, Action> = {
     untrusted: true,
     available: () => Boolean(host.captureWindow),
     run: async () => {
+      host.screenLook?.(true)
       const { image, title } = await host.captureWindow!()
-      return { text: `Segue em anexo a imagem da janela${title ? ` «${title}»` : ''}.`, image }
+      return { text: `Segue em anexo a imagem da janela${title ? ` «${title}»` : ''}. Olha mesmo para a imagem, não só para o título: descreve e reconhece o que lá está (pessoas, texto, imagens).`, image }
+    },
+  },
+  'janela.resumo': {
+    help: '{} — mostra no ecrã o resumo do dia (tempo, agenda, o que há para fazer, e-mails) e devolve-o para o dizeres: «faz o resumo do dia», «como está o meu dia»',
+    read: true,
+    available: () => Boolean(host.showBriefing),
+    run: async () => {
+      host.showBriefing!()
+      const data = await briefing(getSettings().assistant.place)
+      const lines = [
+        summarize(data, new Date().getHours()) || 'Não há nada marcado para hoje.',
+        data.events?.length ? `Agenda: ${data.events.map((e) => `${e.time} ${e.title}${e.past ? ' (já passou)' : ''}`).join('; ')}` : '',
+        [...data.reminders, ...data.routines].length ? `Para fazer: ${[...data.reminders, ...data.routines].map((t) => `${t.time} ${t.text}`).join('; ')}` : '',
+      ]
+      return `O resumo já está à vista no ecrã. Diz-o de forma curta e natural:\n${lines.filter(Boolean).join('\n')}`
+    },
+  },
+  'janela.tempo': {
+    help: '{"local":"Porto"} — mostra no ecrã um cartão com o tempo de agora e dos próximos dias, e devolve-o. Prefere-a a meteorologia.ver quando a pessoa pergunta pelo tempo (sem local usa o dela)',
+    read: true,
+    available: cards,
+    run: async (a) => {
+      const where = place(a)
+      if (!where) throw new Error('Não sei onde moras: escolhe a localidade no ecrã Hoje, ou diz o sítio.')
+      const w = await services.weatherToday(where)
+      host.showCard!({ kind: 'weather', ...w })
+      return `O cartão já está à vista. ${w.place}: agora ${w.now} °C (sente-se ${w.feels}); ${w.days.map((d) => `${d.label} ${d.min} a ${d.max} °C, chuva ${d.rain}%`).join('; ')}.`
+    },
+  },
+  'janela.agenda': {
+    help: '{"dia":"2026-01-31"} — mostra no ecrã um cartão com a agenda desse dia (por omissão hoje) e devolve-a',
+    read: true,
+    untrusted: true,
+    available: () => cards() && google.connected(),
+    run: async (a) => {
+      const day = str(a.dia) ? parseDate(`${str(a.dia).slice(0, 10)}T12:00`) : new Date()
+      const { start, end } = dayBounds(day)
+      const now = Date.now()
+      const events = (await google.eventItems(start, end)).map((e) => ({ time: e.start === null ? 'Dia inteiro' : hm(e.start), title: e.title, place: e.place, past: e.start !== null && e.start < now }))
+      host.showCard!({ kind: 'agenda', title: dayTitle(day), events })
+      return `O cartão já está à vista. ${events.length ? events.map((e) => `${e.time} ${e.title}${e.place ? ` (${e.place})` : ''}`).join('; ') : 'Não há eventos.'}`
+    },
+  },
+  'janela.temporizador': {
+    help: '{"minutos":10,"segundos":0,"nome":"Massa"} — temporizador visível no canto do ecrã, que toca no fim. Para contagens até umas horas usa este e não lembrete.criar. {"cancelar":true} cancela os que estão a contar',
+    available: cards,
+    run: (a) => {
+      if (a.cancelar) {
+        host.showCard!({ kind: 'timers-cancel' })
+        return 'Temporizadores cancelados.'
+      }
+      const seconds = Math.round((Number(a.minutos) || 0) * 60 + (Number(a.segundos) || 0) + (Number(a.horas) || 0) * 3600)
+      if (seconds <= 0 || seconds > 24 * 3600) throw new Error('O temporizador tem de ter entre 1 segundo e 24 horas.')
+      host.showCard!({ kind: 'timer', label: str(a.nome).slice(0, 60) || 'Temporizador', seconds, endsAt: Date.now() + seconds * 1000 })
+      const m = Math.floor(seconds / 60)
+      const s = seconds % 60
+      return `Temporizador de ${m ? `${m} min` : ''}${m && s ? ' e ' : ''}${s ? `${s} s` : ''} a contar.`
+    },
+  },
+  'janela.mostrar': {
+    help: '{"titulo","texto"} — mostra um cartão no canto do ecrã com uma lista, receita, tradução, números ou passos (linhas começadas por «- » são pontos). Usa quando pedirem para mostrar, ou quando por voz a resposta tiver coisas que valem a pena ver escritas',
+    available: cards,
+    run: (a) => {
+      const text = str(a.texto).slice(0, 2000)
+      if (!text.trim()) throw new Error('Não há nada para mostrar.')
+      host.showCard!({ kind: 'note', title: str(a.titulo).slice(0, 80) || 'OLIVIA', text })
+      return 'Mostrei no ecrã.'
     },
   },
   'documentos.procurar': {
@@ -321,6 +407,7 @@ const PLUGINS: Record<string, string> = {
   vigia: 'vigiar',
   pc: 'computador',
   ecra: 'ecra',
+  janela: 'janelas',
   copiado: 'copiado',
   documentos: 'documentos',
   email: 'gmail',
@@ -416,11 +503,28 @@ export async function runAction(
     onStart?.(name)
     const result = await action.run(call, ctx)
     record(name, source, true, base.read, call)
+    if (source === 'app' && TOASTS[name]) {
+      try {
+        host.showCard?.({ kind: 'done', ...TOASTS[name](call) })
+      } catch {
+        // A confirmação é um extra: a ação já correu.
+      }
+    }
     return { ...base, ok: true, ...(typeof result === 'string' ? { text: result } : result) }
   } catch (e) {
     record(name, source, false, base.read, call)
     return { ...base, ok: false, text: (e as Error).message }
   }
+}
+
+/** Confirmações que aparecem no canto do ecrã quando a OLIVIA não está à frente. */
+const TOASTS: Record<string, (a: any) => { title: string; text: string }> = {
+  'lembrete.criar': (a) => ({ title: 'Lembrete marcado', text: `${str(a.texto) || 'Alarme'} · ${when(parseDate(a.quando).getTime())}` }),
+  'rotina.criar': (a) => ({ title: 'Rotina criada', text: `${str(a.nome)} · ${str(a.hora)}` }),
+  'calendario.criar': (a) => ({ title: 'Evento criado', text: `${str(a.titulo)} · ${when(parseDate(a.inicio).getTime())}` }),
+  'email.enviar': (a) => ({ title: 'E-mail enviado', text: `Para ${str(a.para)}: ${str(a.assunto)}` }),
+  'nota.guardar': () => ({ title: 'Guardado', text: 'Ficou nas tuas notas.' }),
+  'pc.abrir': (a) => ({ title: 'A abrir', text: str(a.app) }),
 }
 
 /** Fica no registo, sem as chaves e sem textos compridos. */

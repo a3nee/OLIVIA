@@ -16,11 +16,12 @@ export async function weatherToday(place: string) {
     latitude: String(found.latitude),
     longitude: String(found.longitude),
     current: 'temperature_2m,apparent_temperature,weather_code',
-    daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+    daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code',
     timezone: 'auto',
-    forecast_days: '1',
+    forecast_days: '4',
   })
   const data = await get(`https://api.open-meteo.com/v1/forecast?${query}`)
+  const d = data.daily
   return {
     place: String(found.name),
     now: Math.round(data.current.temperature_2m),
@@ -29,6 +30,13 @@ export async function weatherToday(place: string) {
     min: Math.round(data.daily.temperature_2m_min[0]),
     max: Math.round(data.daily.temperature_2m_max[0]),
     rain: Number(data.daily.precipitation_probability_max[0] ?? 0),
+    days: (d.time as string[]).map((day, i) => ({
+      label: i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : new Date(`${day}T12:00`).toLocaleDateString('pt-PT', { weekday: 'long' }).replace(/-feira$/, ''),
+      code: Number(d.weather_code[i]),
+      min: Math.round(d.temperature_2m_min[i]),
+      max: Math.round(d.temperature_2m_max[i]),
+      rain: Number(d.precipitation_probability_max[i] ?? 0),
+    })),
   }
 }
 
