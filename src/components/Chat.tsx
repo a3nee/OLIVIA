@@ -17,6 +17,7 @@ import { Quote } from './Quote.tsx'
 import { Rosette } from './Rosette.tsx'
 import { Preview, usePreview } from './Preview.tsx'
 import { Answer } from './Questions.tsx'
+import { Study } from '../study.ts'
 import { Trace, Working } from './Thinking.tsx'
 
 /** Pedido feito por voz: o Chat envia-o e devolve a resposta (null se falhar). */
@@ -28,8 +29,16 @@ export interface Spoken {
   taken?: boolean
 }
 
+/** Pedido feito noutro ecrã: o Chat envia-o assim que abre. */
+export interface Request {
+  text: string
+  files: Attachment[]
+  taken?: boolean
+}
+
 interface Props {
   spoken: Spoken | null
+  request: Request | null
   conversationId: string | null
   state: AppState
   draft: Draft
@@ -293,6 +302,14 @@ export function Chat(props: Props) {
     void send(spoken.text, [], undefined, undefined, true, spoken.onText).then(spoken.reply)
   }, [props.spoken])
 
+  useEffect(() => {
+    const { request } = props
+    if (!request || request.taken) return
+    request.taken = true
+    // Primeiro o que já lá estava, para a pergunta nova não ser apagada pela lista antiga.
+    void (conversationId ? load(conversationId) : Promise.resolve()).then(() => send(request.text, request.files))
+  }, [props.request])
+
   const decide = (entry: Live, id: string, allow: boolean, all = false) => {
     if (all) entry.allowAll = true
     entry.permissions = entry.permissions.filter((p) => p.id !== id)
@@ -482,7 +499,9 @@ export function Chat(props: Props) {
                 <Who label={m.modelLabel} effort={m.effort} />
                 <Trace thinking={m.thinking} thoughtMs={m.thoughtMs} steps={m.activity} />
                 <Answer.Provider value={i === messages.length - 1 && !live ? (text) => void send(text, []) : null}>
-                  <Markdown text={m.content} />
+                  <Study.Provider value={{ ask: live ? null : (text) => void send(text, []), keep: !isPrivate, live: false }}>
+                    <Markdown text={m.content} />
+                  </Study.Provider>
                 </Answer.Provider>
                 {m.error && (
                   <>
@@ -549,7 +568,9 @@ export function Chat(props: Props) {
             {written && (
               <>
                 <Trace thinking={live.thinking} thoughtMs={live.thoughtMs} steps={live.activity} />
-                <Markdown text={written} />
+                <Study.Provider value={{ ask: null, keep: false, live: true }}>
+                  <Markdown text={written} />
+                </Study.Provider>
               </>
             )}
             {live.generating && <Generating shape={live.generating} count={live.generatingCount} />}

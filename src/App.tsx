@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AUTO, type AppState, type Conversation, type Effort, type Mode, type Project, type Settings } from '../shared/types.ts'
+import { AUTO, type AppState, type Attachment, type Conversation, type Effort, type Mode, type Project, type Settings } from '../shared/types.ts'
 import { api } from './api.ts'
 import { transition } from './transition.ts'
-import { Chat, type Spoken } from './components/Chat.tsx'
+import { Chat, type Request, type Spoken } from './components/Chat.tsx'
 import { Icon } from './components/Icon.tsx'
 import { MemoryPanel } from './components/MemoryPanel.tsx'
 import { ProjectEditor } from './components/ProjectEditor.tsx'
 import { SettingsPanel, type SettingsTab } from './components/SettingsPanel.tsx'
 import { PluginsPanel } from './components/PluginsPanel.tsx'
 import { ArtifactsPanel } from './components/ArtifactsPanel.tsx'
+import { StudyPanel } from './components/StudyPanel.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { Today } from './components/Today.tsx'
 import { VoiceBar } from './components/VoiceBar.tsx'
@@ -20,7 +21,7 @@ import { Palette, type PaletteItem } from './components/Palette.tsx'
 import { TABS } from './components/SettingsPanel.tsx'
 import type { Notice } from '../shared/types.ts'
 
-export type View = { kind: 'today' } | { kind: 'chat'; id: string | null } | { kind: 'settings'; tab?: SettingsTab } | { kind: 'plugins' } | { kind: 'artifacts' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
+export type View = { kind: 'today' } | { kind: 'study' } | { kind: 'chat'; id: string | null } | { kind: 'settings'; tab?: SettingsTab } | { kind: 'plugins' } | { kind: 'artifacts' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
 
 /** Definições da próxima conversa, antes de ela existir. */
 export type Draft = Pick<Conversation, 'projectId' | 'modelId' | 'effort' | 'mode' | 'useMemory' | 'web' | 'private'>
@@ -114,6 +115,7 @@ export function App() {
   )
 
   const [palette, setPalette] = useState(false)
+  const [request, setRequest] = useState<Request | null>(null)
   const keys = useRef(resolveShortcuts(undefined))
   keys.current = resolveShortcuts(state?.settings.shortcuts)
 
@@ -171,6 +173,7 @@ export function App() {
         },
       },
       { label: 'Hoje', icon: 'sun', run: () => go({ kind: 'today' }) },
+      { label: 'Estudar', icon: 'book', run: () => go({ kind: 'study' }) },
       { label: 'Memória', icon: 'brain', run: () => go({ kind: 'memory' }) },
       { label: 'Plugins', icon: 'plug', run: () => go({ kind: 'plugins' }) },
       { label: 'Artifacts', icon: 'shapes', run: () => go({ kind: 'artifacts' }) },
@@ -200,6 +203,13 @@ export function App() {
   const prefill = (text: string) => {
     newChat()
     setTimeout(() => window.dispatchEvent(new CustomEvent('olivia:prefill', { detail: text })), 150)
+  }
+
+  /** Abre a conversa (ou uma nova) e envia logo o pedido. */
+  const sendTo = (text: string, files: Attachment[], id?: string) => {
+    setRequest({ text, files })
+    if (id) go({ kind: 'chat', id })
+    else newChat()
   }
 
   const newChat = (projectId: string | null = null, priv = false) => {
@@ -290,6 +300,7 @@ export function App() {
               }
             }}
             spoken={spoken}
+            request={request}
             conversationId={view.id}
             state={state}
             draft={draft}
@@ -318,6 +329,7 @@ export function App() {
             onError={setError}
           />
         )}
+        {view.kind === 'study' && <StudyPanel onSend={sendTo} onOpen={(id) => go({ kind: 'chat', id })} onError={setError} />}
         {view.kind === 'artifacts' && <ArtifactsPanel onAsk={prefill} onOpen={(id) => go({ kind: 'chat', id })} onError={setError} />}
         {view.kind === 'memory' && <MemoryPanel onError={setError} />}
         {view.kind === 'project' && (

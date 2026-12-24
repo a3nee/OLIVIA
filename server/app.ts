@@ -5,8 +5,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { EFFORTS, type Conversation, type Project, type Settings, MODES } from '../shared/types.ts'
-import { artifactsFrom } from './artifacts.ts'
+import { artifactsFrom, studyFrom } from './artifacts.ts'
 import { assistantApi, startAssistant } from './assistant.ts'
+import { textFrom } from './documents.ts'
+import { grade } from './study.ts'
 import { host } from './host.ts'
 import { IMAGES } from './images.ts'
 import { finishLogin } from './google.ts'
@@ -221,6 +223,25 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   if (resource === 'artifacts' && method === 'GET') {
     const all = conversations.list().flatMap((c) => artifactsFrom(c, messages.list(c.id)))
     return json(res, all.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200))
+  }
+
+  if (resource === 'study') {
+    if (method === 'GET') {
+      const all = conversations.list().filter((c) => !c.private).flatMap((c) => studyFrom(c, messages.list(c.id)))
+      return json(res, all.sort((a, b) => b.createdAt - a.createdAt).slice(0, 100))
+    }
+    if (id === 'grade' && method === 'POST') return json(res, await grade((await body(req)).items))
+  }
+
+  // Um PDF ou Word anexado: o modelo recebe só o texto.
+  if (resource === 'extract' && method === 'POST') {
+    const input = await body(req)
+    const name = str(input.name)
+    if (!/\.(pdf|docx)$/i.test(name)) throw new HttpError(400, 'Só leio PDF e Word (.docx).')
+    const text = await textFrom(name, Buffer.from(str(input.data), 'base64')).catch(() => {
+      throw new HttpError(400, `Não consegui ler ${name}. Pode estar protegido ou estragado.`)
+    })
+    return json(res, { text: text.trim() })
   }
 
   if (resource === 'images' && method === 'GET') {

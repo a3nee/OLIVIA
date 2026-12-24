@@ -130,6 +130,9 @@ export function Sidebar({ state, view, running, voiceOn, onVoice, onSearch, onOp
       <button className={view.kind === 'today' ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind: 'today' })} title="Hoje">
         <Icon name="sun" /> <span>Hoje</span>
       </button>
+      <button className={view.kind === 'study' ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind: 'study' })} title="Estudar">
+        <Icon name="book" /> <span>Estudar</span>
+      </button>
       {(['plugins', 'artifacts'] as const).map((kind) => (
         <button key={kind} className={view.kind === kind ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind })} title={kind === 'plugins' ? 'Plugins' : 'Artifacts'}>
           <Icon name={kind === 'plugins' ? 'plug' : 'shapes'} /> <span>{kind === 'plugins' ? 'Plugins' : 'Artifacts'}</span>

@@ -39,6 +39,8 @@ export function speakable(markdown: string) {
       .replace(/```acao[\s\S]*?(```|$)/g, '')
       // Dos questionários leem-se só as perguntas.
       .replace(/```perguntas([\s\S]*?)```/g, (_, json: string) => [...json.matchAll(/"pergunta"\s*:\s*"([^"]*)"/g)].map((m) => m[1]).join(' '))
+      .replace(/```teste[\s\S]*?(```|$)/g, ' O questionário está no ecrã. ')
+      .replace(/```cartoes[\s\S]*?(```|$)/g, ' Os cartões estão no ecrã. ')
       .replace(/```[\s\S]*?```/g, ' O código está no ecrã. ')
       // Tabelas não se leem: ficam no ecrã.
       .replace(/(^\|.*\|[ \t]*$\n?)+/gm, ' A tabela está no ecrã.\n')

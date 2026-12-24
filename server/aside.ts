@@ -9,9 +9,9 @@ import { loadMemory } from './memory.ts'
 import { candidatesFor, forVoice, type Choice } from './router.ts'
 import type { Request } from './providers/types.ts'
 
-const SANDBOX = join(DATA_DIR, 'sandbox')
+export const SANDBOX = join(DATA_DIR, 'sandbox')
 
-async function answer(request: Request, emit: (event: StreamEvent) => void) {
+export async function answer(request: Request, emit: (event: StreamEvent) => void) {
   mkdirSync(SANDBOX, { recursive: true })
   for await (const chunk of RUNNERS[request.provider.kind](request)) emit(chunk)
 }

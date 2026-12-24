@@ -118,6 +118,7 @@ const defaultCommands = () => [
   { name: 'preco', prompt: 'Vigia o preço deste jogo (ou produto): cria um vigia que me avise quando descer abaixo do valor que eu indicar. Se eu não disser o valor, pergunta-me primeiro:' },
   { name: 'gastos', prompt: 'Lê os e-mails dos últimos 30 dias com faturas e recibos e faz-me uma tabela dos gastos por categoria, com o total no fim. Diz-me de que e-mails tiraste cada valor:' },
   { name: 'cartoes', prompt: 'Faz-me cartões de estudo (flashcards) sobre o seguinte, num bloco ```cartoes com uma linha por cartão no formato «pergunta :: resposta»:' },
+  { name: 'questionario', prompt: 'Faz-me um questionário para estudar, com correção no fim, sobre esta disciplina e matéria:' },
   { name: 'plano', prompt: 'Faz-me um plano de estudo, dia a dia, até à data do teste, repartindo a matéria. Se faltar a matéria ou a data, pergunta. Depois de eu aprovar, marca um lembrete por cada dia de estudo:' },
   { name: 'exercicio', prompt: 'Resolve passo a passo o exercício da imagem anexada, explicando cada passo para eu perceber e não só copiar:' },
   { name: 'horario', prompt: 'Lê o horário escolar da imagem anexada e cria um lembrete que se repita nos dias úteis 15 minutos antes de cada aula, com a disciplina e a sala:' },

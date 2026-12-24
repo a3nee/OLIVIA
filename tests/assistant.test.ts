@@ -546,7 +546,7 @@ test('rotina com condição: «NADA» não avisa e a condição fica guardada', 
 })
 
 test('cartões de estudo: uma linha por cartão', async () => {
-  const { parseCards } = await import('../src/cards.ts')
+  const { parseCards } = await import('../shared/study.ts')
   const cards = parseCards('Capital de Portugal :: Lisboa\nlinha sem separador\n 2+2 :: 4 \n:: sem pergunta')
   assert.deepEqual(cards, [{ front: 'Capital de Portugal', back: 'Lisboa' }, { front: '2+2', back: '4' }])
 })

@@ -327,6 +327,17 @@ export interface Conversation {
   updatedAt: number
 }
 
+/** Um questionário ou um baralho de cartões que a OLIVIA fez. */
+export interface StudySet {
+  id: string
+  conversationId: string
+  kind: 'teste' | 'cartoes'
+  title: string
+  count: number
+  source: string
+  createdAt: number
+}
+
 export interface Attachment {
   name: string
   text: string

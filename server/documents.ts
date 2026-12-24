@@ -9,19 +9,22 @@ const MAX_SIZE = 20_000_000
 const CHUNK = 1500
 const cache = new Map<string, { changed: number; text: string }>()
 
-async function extract(path: string): Promise<string> {
-  const type = extname(path).toLowerCase()
+/** O texto de um PDF ou Word que a pessoa anexou. */
+export async function textFrom(name: string, data: Buffer): Promise<string> {
+  const type = extname(name).toLowerCase()
   if (type === '.pdf') {
     const { extractText, getDocumentProxy } = await import('unpdf')
-    const { text } = await extractText(await getDocumentProxy(new Uint8Array(await readFile(path))), { mergePages: true })
+    const { text } = await extractText(await getDocumentProxy(new Uint8Array(data)), { mergePages: true })
     return text
   }
   if (type === '.docx') {
     const { default: mammoth } = await import('mammoth')
-    return (await mammoth.extractRawText({ path })).value
+    return (await mammoth.extractRawText({ buffer: data })).value
   }
-  return readFile(path, 'utf8')
+  return data.toString('utf8')
 }
+
+const extract = async (path: string) => textFrom(path, await readFile(path))
 
 async function textOf(path: string): Promise<string> {
   const info = await stat(path)

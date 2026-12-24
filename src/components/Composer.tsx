@@ -1,32 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { AUTO, EFFORT_LABELS, worksOnFiles, type AppState, type Attachment, type Effort, type Mode, type Model } from '../../shared/types.ts'
 import type { Draft } from '../App.tsx'
+import { MAX_FILE, readAttachment } from '../attach.ts'
 import { draftOf, keepDraft } from '../drafts.ts'
 import { useDictation } from '../dictation.ts'
 import { Transcript, Wave } from './Dictating.tsx'
 import { Dropdown, type Option } from './Dropdown.tsx'
 import { Icon } from './Icon.tsx'
 
-const MAX_FILE = 200_000
 const MAX_FOLDER_FILES = 60
 const MAX_FOLDER_SIZE = 800_000
 /** Numa pasta ficam de fora dependências, ficheiros ocultos e o que costuma ter segredos. */
 const SKIPPED = /(^|\/)(\.[^/]*|node_modules|dist|build|release|__pycache__|[^/]*\.(pem|key|pfx|p12)|(secrets?|credentials)[^/]*)(\/|$)/i
-const MAX_IMAGE_SIDE = 1600
-
-/** Reduz a imagem antes de a enviar: poupa tokens e espaço. */
-async function toImage(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bitmap.width * scale)
-  canvas.height = Math.round(bitmap.height * scale)
-  const context = canvas.getContext('2d')!
-  context.fillStyle = '#fff'
-  context.fillRect(0, 0, canvas.width, canvas.height)
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/jpeg', 0.9)
-}
 
 interface Props {
   state: AppState
@@ -160,19 +145,12 @@ export function Composer({ state, settings, models, modelId, busy, draftId, onCh
 
   const attach = async (list: Iterable<File>) => {
     for (const file of list) {
-      if (/^image\/(png|jpeg|webp|gif|bmp)$/.test(file.type)) {
-        try {
-          const image = await toImage(file)
-          setFiles((f) => [...f, { name: file.name || 'captura.jpg', text: '', image }])
-        } catch {
-          onError(`Não consegui abrir a imagem ${file.name}.`)
-        }
-        continue
+      try {
+        const read = await readAttachment(file, onError)
+        setFiles((f) => [...f, read])
+      } catch (e) {
+        onError((e as Error).message)
       }
-      const content = file.size > MAX_FILE ? null : await file.text()
-      if (content === null) onError(`${file.name} é demasiado grande (máx. 200 KB).`)
-      else if (content.includes('\0')) onError(`${file.name} não é um ficheiro de texto.`)
-      else setFiles((f) => [...f, { name: file.name, text: content }])
     }
   }
 
@@ -313,7 +291,7 @@ export function Composer({ state, settings, models, modelId, busy, draftId, onCh
           placeholder={<Icon name="clip" />}
           value=""
           options={[
-            { value: 'file', label: 'Carregar ficheiro', hint: 'Imagens ou texto' },
+            { value: 'file', label: 'Carregar ficheiro', hint: 'Imagens, PDF, Word ou texto' },
             { value: 'folder', label: 'Carregar pasta', hint: 'Os ficheiros de texto lá dentro' },
           ]}
           onChange={(kind) => (kind === 'file' ? fileInput : folderInput).current?.click()}
