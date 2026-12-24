@@ -15,6 +15,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'janela', label: 'Mostrar ou esconder a OLIVIA', keys: 'Ctrl+Alt+O', global: true },
   { id: 'ouvir', label: 'Falar sem dizer «Olivia»', keys: 'Ctrl+Alt+J', global: true },
   { id: 'rapida', label: 'Perguntar de qualquer lado, numa janela pequena', keys: 'Ctrl+Alt+K', global: true },
+  { id: 'ilha', label: 'Abrir a ilha', keys: 'Ctrl+Alt+I', global: true },
   { id: 'selecao', label: 'Traduzir, corrigir ou resumir o texto selecionado noutro programa', keys: 'Ctrl+Alt+L', global: true },
 ]
 

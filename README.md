@@ -39,6 +39,7 @@ git push --follow-tags # o GitHub Actions compila e publica a release
 - **Memória** (barra lateral) mostra e edita o que a OLIVIA sabe sobre ti.
 - A pesquisa procura nos títulos e no texto das mensagens.
 - Fechar a janela deixa a OLIVIA junto ao relógio; Ctrl+Alt+O mostra ou esconde.
+- **Ilha** — encosta o rato ao topo do ecrã, ou Ctrl+Alt+I: horas, tempo, temporizadores, foco, notas e música. O aspeto muda-se em Definições → Ilha.
 
 ## PxPipe (poupar tokens)
 

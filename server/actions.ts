@@ -352,6 +352,16 @@ const ACTIONS: Record<string, Action> = {
       return `Temporizador de ${m ? `${m} min` : ''}${m && s ? ' e ' : ''}${s ? `${s} s` : ''} a contar.`
     },
   },
+  'janela.atividade': {
+    help: '{"atividade":"foco"|"cronometro"|"respirar"|"parar","minutos":25} — na ilha do topo do ecrã: foco alterna trabalho e pausas (pomodoro), cronometro conta para cima, respirar guia uma respiração calma, parar termina a que estiver a correr',
+    available: cards,
+    run: (a) => {
+      const activity = str(a.atividade)
+      if (activity !== 'foco' && activity !== 'cronometro' && activity !== 'respirar' && activity !== 'parar') throw new Error('Atividade desconhecida: foco, cronometro, respirar ou parar.')
+      host.showCard!({ kind: 'activity', activity, minutes: Number(a.minutos) || 0 })
+      return activity === 'parar' ? 'Atividade terminada.' : 'Já está a contar na ilha.'
+    },
+  },
   'janela.mostrar': {
     help: '{"titulo","texto"} — mostra um cartão no canto do ecrã com uma lista, receita, tradução, números ou passos (linhas começadas por «- » são pontos). Usa quando pedirem para mostrar, ou quando por voz a resposta tiver coisas que valem a pena ver escritas',
     available: cards,

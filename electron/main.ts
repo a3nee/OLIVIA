@@ -11,6 +11,7 @@ let origin = ''
 let tray: Tray | undefined
 let quitting = false
 let overlays: ReturnType<typeof startOverlays> | undefined
+let quick: ReturnType<typeof startQuick> | undefined
 /** Aberta pelo Windows ao arrancar (e não pela pessoa). */
 const atLogin = process.argv.includes('--hidden')
 
@@ -284,6 +285,7 @@ function createTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Abrir OLIVIA', click: () => showWindow() },
+      { label: 'Abrir a ilha', click: () => overlays?.center() },
       { label: 'Resumo do dia', click: () => overlays?.briefing() },
       { type: 'separator' },
       { label: 'Sair', click: () => app.quit() },
@@ -294,6 +296,10 @@ function createTray() {
 
 ipcMain.handle('show-window', (event) => {
   if (new URL(event.senderFrame!.url).origin === origin) showWindow()
+})
+
+ipcMain.on('open-island', (event) => {
+  if (event.sender === window?.webContents) overlays?.center()
 })
 
 ipcMain.handle('pick-folder', async (event) => {
@@ -316,7 +322,7 @@ if (!app.requestSingleInstanceLock()) {
       Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'editMenu' }, { role: 'viewMenu' }]))
       await startBackend()
       createWindow()
-      overlays = startOverlays(origin, { mainFocused: () => Boolean(window?.isFocused()), openMain: showWindow, openConversation: (id) => openConversation(id) })
+      overlays = startOverlays(origin, { mainFocused: () => Boolean(window?.isFocused()), openMain: showWindow, openConversation: (id) => openConversation(id), listen: () => window?.webContents.send('listen'), ask: () => quick?.ask() })
       app.on('before-quit', () => overlays?.destroy())
       app.on('child-process-gone', (_event, details) => log(`processo ${details.type} terminou (${details.reason})`))
       createTray()
@@ -326,13 +332,14 @@ if (!app.requestSingleInstanceLock()) {
         if ((atLogin && getSettings().assistant.briefing) || process.env.OLIVIA_BRIEFING) setTimeout(() => overlays?.briefing(), 2500)
       }
       startUpdates()
-      const quick = startQuick(origin, openConversation)
+      quick = startQuick(origin, openConversation)
       const handlers: Record<string, () => void> = {
         // Mostra ou esconde a OLIVIA a partir de qualquer programa.
         janela: () => (window?.isFocused() ? window.hide() : showWindow()),
         // Fala para a OLIVIA sem dizer o nome.
         ouvir: () => window?.webContents.send('listen'),
         rapida: quick.ask,
+        ilha: () => overlays?.center(),
         ...(process.platform === 'win32' ? { selecao: quick.selection } : {}),
       }
       const apply = (custom: Record<string, string> | undefined) => {

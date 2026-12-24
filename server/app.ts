@@ -16,7 +16,7 @@ import { addSuggestedModels, ensureCopies, getKey, getSettings, recovered, saveS
 import { actionLog, backupDaily, conversations, messages, projects, weeklyUsage } from './db.ts'
 import { health } from './health.ts'
 import { createProjectFolder, exportConversation, listNotes, projectFolder, saveNote } from './memory.ts'
-import { openFolder } from './pc.ts'
+import { mediaKey, openFolder } from './pc.ts'
 import { pxpipeStatus } from './pxpipe.ts'
 import { usage } from './usage.ts'
 import { followups, opinion, transform } from './aside.ts'
@@ -188,6 +188,17 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     const settings = getSettings()
     saveSettings({ ...settings, assistant: { ...settings.assistant, place: str((await body(req)).place).trim().slice(0, 100) } })
     return json(res, {})
+  }
+
+  // As teclas de música e volume, para os botões da ilha.
+  if (resource === 'media') {
+    const available = process.platform === 'win32' && getSettings().assistant.pcControl
+    if (method === 'GET') return json(res, { available })
+    if (method === 'POST') {
+      if (!available) throw new HttpError(403, 'O controlo do computador está desligado nas Definições.')
+      await mediaKey(str((await body(req)).command))
+      return json(res, {})
+    }
   }
 
   if (resource === 'briefing' && method === 'GET') {

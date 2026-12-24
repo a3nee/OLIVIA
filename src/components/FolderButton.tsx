@@ -9,12 +9,19 @@ declare global {
       voiceState: (state: string, heard?: string) => void
       voiceLevel?: (level: number) => void
       voiceCaption?: (text: string) => void
+      openIsland?: () => void
       onOpenToday?: (listener: () => void) => () => void
       overlay?: {
-        visible?: (visible: boolean) => void
+        visible?: (visible: boolean, resting: boolean) => void
         mouse?: (inside: boolean) => void
         open?: (conversationId?: string) => void
         openToday?: () => void
+        /** O teclado só vem para a ilha enquanto se escreve nela. */
+        focus?: (on: boolean) => void
+        listen?: () => void
+        ask?: () => void
+        setup?: (setup: { position: string; edge: boolean }) => void
+        onPeek?: (listener: () => void) => () => void
         onVoice?: (listener: (payload: { state: string; heard: string }) => void) => () => void
         onLevel?: (listener: (level: number) => void) => () => void
         onCaption?: (listener: (text: string) => void) => () => void

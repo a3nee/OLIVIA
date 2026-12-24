@@ -219,6 +219,10 @@ export type Card =
   | { kind: 'image'; title: string; urls: string[] }
   /** O resumo do dia (tempo, agenda, o que há para fazer, e-mails). */
   | { kind: 'briefing' }
+  /** Começa (ou para) uma atividade na ilha. */
+  | { kind: 'activity'; activity: 'foco' | 'cronometro' | 'respirar' | 'parar'; minutes: number }
+  /** Abre o centro da ilha. */
+  | { kind: 'center' }
   /** Tira um cartão que já não faz falta (ex.: a autorização foi dada na janela principal). */
   | { kind: 'dismiss'; id: string }
 

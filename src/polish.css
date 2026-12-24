@@ -735,3 +735,28 @@ html.quick, html.quick body, html.quick #root { background: transparent; height:
 /* O tempo leva um pouco da cor de destaque. */
 .today2 .t-weather { background: var(--tint); }
 .today2 .t-weather form button, .today2 .t-weather .row button { background: var(--accent); color: var(--accent-text); }
+
+/* ---- Definições da ilha ---- */
+.isle-preview { position: relative; height: 150px; border-radius: 20px; overflow: hidden; background: linear-gradient(120deg, #5d7486, #a9b7b0); --p-bg: #10110e; --p-fg: #f1f2ec; margin-bottom: 14px; }
+.isle-preview div { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 11px; border-radius: 99px; background: var(--p-bg); color: var(--p-fg); font-size: 13.5px; white-space: nowrap; box-shadow: 0 10px 26px -8px rgba(0, 0, 0, .5); transition: all .35s cubic-bezier(.2, 1, .4, 1); }
+.isle-preview img { width: 20px; height: 20px; }
+.isle-preview b { font-weight: 600; }
+.isle-preview[data-fundo='translucido'] { --p-bg: rgba(16, 17, 14, .84); }
+.isle-preview[data-fundo='claro'] { --p-bg: #f8f9f3; --p-fg: #1a1c15; }
+.isle-preview[data-fundo='cor'] { --p-bg: #c8d28a; --p-fg: #1a1d0b; }
+:root[data-accent='mar'] .isle-preview[data-fundo='cor'] { --p-bg: #93c7de; --p-fg: #08202b; }
+:root[data-accent='coral'] .isle-preview[data-fundo='cor'] { --p-bg: #f0a791; --p-fg: #34130a; }
+:root[data-accent='neutro'] .isle-preview[data-fundo='cor'] { --p-bg: #f1f2ec; --p-fg: #111210; }
+.isle-preview[data-fundo='claro'] img, .isle-preview[data-fundo='cor'] img { filter: invert(1); }
+.isle-preview[data-forma='encostada'] div { top: 0; border-radius: 0 0 20px 20px; }
+.isle-preview[data-posicao='esquerda'] div { left: 12px; transform: none; }
+.isle-preview[data-posicao='direita'] div { left: calc(100% - 60px); transform: translateX(-100%); }
+.isle-preview[data-tamanho='pequena'] div { zoom: .88; }
+.isle-preview[data-tamanho='grande'] div { zoom: 1.15; }
+.isle-options { gap: 16px; }
+.isle-options > div { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; }
+.isle-options strong { font-weight: 500; }
+.isle-options .row { flex-wrap: wrap; gap: 4px; }
+.isle-options button, :root[data-theme='light'] .card.isle-options button[aria-pressed]:not(.primary):not(.link):not(.ghost) { padding: 6px 13px; background: transparent; color: var(--muted); font-weight: 400; }
+.isle-options button[aria-pressed='true'], :root[data-theme='light'] .card.isle-options button[aria-pressed='true']:not(.primary):not(.link):not(.ghost) { background: var(--raised); color: var(--text); font-weight: 500; }
+.isle-open { margin: 14px 0 8px; }

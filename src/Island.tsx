@@ -2,10 +2,16 @@
  * A ilha da OLIVIA: o único sítio, no topo do ecrã, onde ela aparece por cima dos outros
  * programas. O logótipo (a ouvir, a pensar, a falar) transforma-se no que houver para mostrar:
  * confirmações, tempo, agenda, temporizadores, notas, avisos, autorizações, imagens e o resumo do dia.
+ * Sem nada para mostrar descansa numa cápsula com as horas, que abre o centro (islandCenter.tsx).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Card } from '../shared/types.ts'
 import { BriefingContent } from './Briefing.tsx'
+import { advance, start, type Activity } from './activity.ts'
+import { Icon } from './components/Icon.tsx'
+import { ActivityView } from './islandActivity.tsx'
+import { Center, Rest, useDay, type Tab } from './islandCenter.tsx'
+import { DURATION, getIslandConfig, useIslandConfig, ZOOM } from './islandConfig.ts'
 import { Agenda, Alert, chime, clock, Close, Done, LIFETIME, Note, Permission, Picture, RINGING_FOR, Timer, Weather, type Item } from './islandParts.tsx'
 
 const STATUS: Record<string, string> = { awake: 'Estou a ouvir…', thinking: 'A pensar…', speaking: 'A falar' }
@@ -14,19 +20,30 @@ const WIDTH: Partial<Record<Card['kind'], number>> = { done: 320, timer: 380, br
 const MAX_ITEMS = 6
 let nextId = 1
 
-type View = { key: string; kind: 'voice' } | { key: string; kind: 'item'; item: Item } | { key: string; kind: 'chip' }
+type View = { key: string; kind: 'voice' } | { key: string; kind: 'item'; item: Item } | { key: string; kind: 'chip' | 'center' | 'activity' | 'rest' }
+/** O que está ligado além dos cartões. */
+interface Around {
+  voice: string
+  chosen: number | null
+  center: boolean
+  activity: boolean
+  rest: boolean
+}
 
-/** O que se vê agora: autorizações primeiro, depois um temporizador a tocar, o escolhido nos pontos, o mais recente, a voz. */
-function pick(items: Item[], ringing: Set<number>, voice: string, chosen: number | null): View | null {
+/** O que se vê agora: autorizações primeiro, depois um temporizador a tocar, o centro, o escolhido nos pontos, o mais recente, a voz, a atividade; por fim o repouso. */
+function pick(items: Item[], ringing: Set<number>, { voice, chosen, center, activity, rest }: Around): View | null {
   const alive = items.filter((i) => !i.leaving)
   const choose = (item: Item | undefined): View | null => (item ? { key: `item-${item.id}`, kind: 'item', item } : null)
   return (
     choose(alive.find((i) => i.card.kind === 'permission')) ??
     choose(alive.find((i) => i.card.kind === 'timer' && ringing.has(i.id))) ??
+    (center ? { key: 'center', kind: 'center' } : null) ??
     choose(alive.find((i) => i.id === chosen)) ??
     choose([...alive].reverse().find((i) => i.card.kind !== 'timer')) ??
     (voice !== 'off' ? { key: 'voice', kind: 'voice' } : null) ??
-    (alive.some((i) => i.card.kind === 'timer') ? { key: 'chip', kind: 'chip' } : null)
+    (activity ? { key: 'activity', kind: 'activity' } : null) ??
+    (alive.some((i) => i.card.kind === 'timer') ? { key: 'chip', kind: 'chip' } : null) ??
+    (rest ? { key: 'rest', kind: 'rest' } : null)
   )
 }
 
@@ -58,6 +75,20 @@ const Wave = () => (
   </span>
 )
 
+/** A janela da ilha não tem o teclado, e o navigator.clipboard exige-o. */
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = text
+    document.body.append(area)
+    area.select()
+    document.execCommand('copy')
+    area.remove()
+  }
+}
+
 export function Island() {
   const [voice, setVoice] = useState({ state: 'off', heard: '' })
   const [caption, setCaption] = useState('')
@@ -71,6 +102,24 @@ export function Island() {
   const root = useRef<HTMLDivElement>(null)
   const [chosen, setChosen] = useState<number | null>(null)
   const [over, setOver] = useState(false)
+  const [config, setConfig] = useIslandConfig()
+  const [center, setCenter] = useState(false)
+  const [tab, setTab] = useState<Tab>('inicio')
+  const [draft, setDraft] = useState('')
+  const [activity, setActivity] = useState<Activity | null>(null)
+  /** O rato encostou ao topo: mostra o repouso até ele se afastar. */
+  const [peek, setPeek] = useState(false)
+  const [restWidth, setRestWidth] = useState(120)
+  const [pinned, setPinned] = useState<number[]>([])
+  const [copied, setCopied] = useState(false)
+  const swipe = useRef<number | null>(null)
+  const turned = useRef(0)
+  const pinned$ = useRef(pinned)
+  pinned$.current = pinned
+  const center$ = useRef(center)
+  center$.current = center
+  const draft$ = useRef(draft)
+  draft$.current = draft
   const items$ = useRef(items)
   items$.current = items
 
@@ -91,6 +140,56 @@ export function Island() {
     )
   }
 
+  const closeCenter = () => {
+    setCenter(false)
+    window.olivia?.overlay?.focus?.(false)
+  }
+  const begin = (kind: Activity['kind'], minutes: number) => {
+    setActivity(start(kind, Date.now(), minutes))
+    setNow(Date.now())
+    closeCenter()
+  }
+
+  /** Um cartão novo, vindo da OLIVIA ou dos botões da própria ilha. */
+  const receive = (card: Card) => {
+    if (card.kind === 'dismiss') {
+      for (const i of items$.current) if (i.card.kind === 'permission' && i.card.id === card.id) leave(i.id)
+      return
+    }
+    if (card.kind === 'timers-cancel') {
+      for (const i of items$.current) if (i.card.kind === 'timer') leave(i.id)
+      return
+    }
+    if (card.kind === 'center') {
+      if (center$.current) closeCenter()
+      else setCenter(true)
+      return
+    }
+    if (card.kind === 'activity') {
+      if (card.activity === 'parar') setActivity(null)
+      else begin(card.activity, card.minutes)
+      return
+    }
+    if (card.kind === 'alert' || card.kind === 'permission') chime()
+    // O que acabou de chegar passa à frente, menos de quem está a meio de escrever uma nota.
+    setChosen(null)
+    if (!draft$.current.trim()) closeCenter()
+    setNow(Date.now())
+    setItems((list) => {
+      // O mesmo tipo substitui o anterior, menos os que se juntam (temporizadores, avisos, autorizações).
+      const stacks = ['timer', 'alert', 'permission'].includes(card.kind)
+      const left = LIFETIME[card.kind] * DURATION[getIslandConfig().duracao]
+      const next = [...list.filter((i) => i.leaving || stacks || i.card.kind !== card.kind), { id: nextId++, card, left, leaving: false }]
+      while (next.filter((i) => !i.leaving).length > MAX_ITEMS) {
+        const old = next.findIndex((i) => !i.leaving && i.card.kind !== 'timer' && i.card.kind !== 'permission')
+        next.splice(old === -1 ? 0 : old, 1)
+      }
+      return next
+    })
+  }
+  const receive$ = useRef(receive)
+  receive$.current = receive
+
   useEffect(() => {
     document.documentElement.classList.add('overlay')
     const o = window.olivia?.overlay
@@ -106,35 +205,13 @@ export function Island() {
         if (value > 0.02) lastLoud = Date.now()
         setSilent(Date.now() - lastLoud > 600)
       }),
-      o?.onCard?.((card) => {
-        if (card.kind === 'dismiss') {
-          for (const i of items$.current) if (i.card.kind === 'permission' && i.card.id === card.id) leave(i.id)
-          return
-        }
-        if (card.kind === 'timers-cancel') {
-          for (const i of items$.current) if (i.card.kind === 'timer') leave(i.id)
-          return
-        }
-        if (card.kind === 'alert' || card.kind === 'permission') chime()
-        // O que acabou de chegar passa à frente.
-        setChosen(null)
-        setItems((list) => {
-          // O mesmo tipo substitui o anterior, menos os que se juntam (temporizadores, avisos, autorizações).
-          const stacks = ['timer', 'alert', 'permission'].includes(card.kind)
-          const next = [...list.filter((i) => i.leaving || stacks || i.card.kind !== card.kind), { id: nextId++, card, left: LIFETIME[card.kind], leaving: false }]
-          while (next.filter((i) => !i.leaving).length > MAX_ITEMS) {
-            const old = next.findIndex((i) => !i.leaving && i.card.kind !== 'timer' && i.card.kind !== 'permission')
-            next.splice(old === -1 ? 0 : old, 1)
-          }
-          return next
-        })
-      }),
+      o?.onCard?.((card) => receive$.current(card)),
     ]
     return () => offs.forEach((off) => off?.())
   }, [])
 
   // O relógio: conta os temporizadores e o tempo de cada coisa (parado com o rato por cima).
-  const counting = items.length > 0
+  const counting = items.length > 0 || activity !== null
   useEffect(() => {
     if (!counting) return
     let last = Date.now()
@@ -150,7 +227,7 @@ export function Island() {
             ringing.current.add(i.id)
             return { ...i, left: RINGING_FOR }
           }
-          return hovered.current ? i : { ...i, left: i.left - step }
+          return hovered.current || center$.current || pinned$.current.includes(i.id) ? i : { ...i, left: i.left - step }
         }),
       )
     }, 250)
@@ -167,14 +244,61 @@ export function Island() {
     return () => clearInterval(timer)
   }, [anyRinging])
 
-  const view = pick(items, ringing.current, voice.state, chosen)
+  // A atividade passa de fase sozinha; o fim de cada fase toca.
+  useEffect(() => {
+    if (!activity) return
+    const next = advance(activity, now)
+    if (next === activity) return
+    chime()
+    setActivity(next)
+  }, [now, activity])
+
+  // Em repouso ou no centro basta acertar as horas de vez em quando.
+  const rest = config.repouso === 'sempre' || peek
+  useEffect(() => {
+    if (!rest && !center) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 5_000)
+    return () => clearInterval(timer)
+  }, [rest, center])
+  const day = useDay(rest || center)
+
+  useEffect(() => window.olivia?.overlay?.onPeek?.(() => setPeek(true)), [])
+  useEffect(() => {
+    if (!peek || over) return
+    const timer = setTimeout(() => setPeek(false), 1200)
+    return () => clearTimeout(timer)
+  }, [peek, over])
+  // O centro fecha-se quando o rato se afasta, a não ser que haja texto por guardar.
+  const typing = Boolean(draft.trim())
+  useEffect(() => {
+    if (!center || over || typing) return
+    const timer = setTimeout(closeCenter, 5000)
+    return () => clearTimeout(timer)
+  }, [center, over, typing])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeCenter()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    const { dataset } = document.documentElement
+    dataset.fundo = config.fundo
+    dataset.forma = config.forma
+    dataset.posicao = config.posicao
+    window.olivia?.overlay?.setup?.({ position: config.posicao, edge: config.repouso === 'topo' })
+  }, [config])
+
+  const view = pick(items, ringing.current, { voice: voice.state, chosen, center, activity: activity !== null, rest })
   // Ao sair continua a mostrar o que tinha, enquanto sobe.
   const shown = useRef<View | null>(null)
   if (view) shown.current = view
   const current = view ?? shown.current
   const visible = Boolean(view)
 
-  useEffect(() => window.olivia?.overlay?.visible?.(visible), [visible])
+  const resting = view?.kind === 'rest'
+  useEffect(() => window.olivia?.overlay?.visible?.(visible, resting), [visible, resting])
   // Escondida, deixa de apanhar o rato.
   useEffect(() => {
     if (!visible) {
@@ -188,10 +312,17 @@ export function Island() {
   useLayoutEffect(() => {
     const el = inner.current
     if (!el) return
-    const measure = () => setHeight(el.offsetHeight)
+    const measure = () => {
+      setHeight(el.offsetHeight)
+      const pill = el.querySelector<HTMLElement>('.isle-rest')
+      if (pill) setRestWidth(pill.offsetWidth + 18)
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(el)
+    // A cápsula em repouso alarga quando chega o tempo ou a agenda, sem mudar a altura.
+    const pill = el.querySelector('.isle-rest')
+    if (pill) observer.observe(pill)
     return () => observer.disconnect()
   }, [current?.key])
 
@@ -210,10 +341,38 @@ export function Island() {
         ? over
           ? 330
           : 230
-        : (WIDTH[item?.card.kind ?? 'note'] ?? 420)
+        : current?.kind === 'rest'
+          ? restWidth
+          : current?.kind === 'center'
+            ? 480
+            : current?.kind === 'activity'
+              ? activity?.kind === 'respirar'
+                ? 260
+                : over
+                  ? 460
+                  : 260
+              : (WIDTH[item?.card.kind ?? 'note'] ?? 420)
   // Os cartões à espera, para os pontos do cabeçalho.
   const waiting = items.filter((i) => !i.leaving && i.card.kind !== 'timer' && i.card.kind !== 'done')
-  const life = item && Number.isFinite(item.left) && item.card.kind !== 'timer' ? Math.max(0, item.left / LIFETIME[item.card.kind]) : null
+  const isPinned = item !== undefined && pinned.includes(item.id)
+  const life = item && !isPinned && Number.isFinite(item.left) && item.card.kind !== 'timer' ? Math.max(0, item.left / (LIFETIME[item.card.kind] * DURATION[config.duracao])) : null
+
+  /** A roda do rato: muda de cartão, ou acerta o temporizador. */
+  const wheel = (e: React.WheelEvent) => {
+    const up = e.deltaY < 0
+    if (current?.kind === 'chip' && up && timers.length === 1) return extend(timers[0].id)
+    if (!item || item.card.kind === 'permission' || waiting.length < 2 || (e.target as Element).closest('.card-note, .card-alert-text')) return
+    if (Date.now() - turned.current < 250) return
+    turned.current = Date.now()
+    const at = waiting.findIndex((w) => w.id === item.id)
+    setChosen(waiting[(at + (up ? -1 : 1) + waiting.length) % waiting.length].id)
+  }
+  /** Uma autorização tem de ser respondida, e o que está a contar não se perde com um gesto. */
+  const flick = () => {
+    if (center) closeCenter()
+    else if (item && item.card.kind !== 'permission' && item.card.kind !== 'timer') leave(item.id)
+    else if (resting) setPeek(false)
+  }
 
   const body = () => {
     if (!current) return null
@@ -234,8 +393,20 @@ export function Island() {
           <Wave />
         </div>
       )
+    if (current.kind === 'rest') return <Rest day={day} now={now} open={() => setCenter(true)} />
+    if (current.kind === 'activity') return activity && <ActivityView activity={activity} now={now} set={(next) => (setNow(Date.now()), setActivity(next))} />
+    if (current.kind === 'center')
+      return (
+        <>
+          <Center tab={tab} setTab={setTab} day={day} now={now} config={config} setConfig={setConfig} begin={begin} show={receive} close={closeCenter} draft={draft} setDraft={setDraft} />
+          <span className="isle-center-close">
+            <Close onClick={closeCenter} life={null} />
+          </span>
+        </>
+      )
     if (current.kind === 'chip')
       return timers.map((t) => t.card.kind === 'timer' && <Timer key={t.id} card={t.card} now={now} extend={() => extend(t.id)} stop={() => leave(t.id)} />)
+    if (current.kind !== 'item') return null
     const { card, id } = current.item
     const stop = () => leave(id)
     if (card.kind === 'timer') return <Timer card={card} now={now} extend={() => extend(id)} stop={stop} />
@@ -267,6 +438,35 @@ export function Island() {
               ))}
             </span>
           )}
+          {card.kind === 'note' && (
+            <button
+              className="isle-tool"
+              aria-label="Copiar"
+              title="Copiar"
+              onClick={() =>
+                void copyText(card.text).then(() => {
+                  setCopied(true)
+                  setTimeout(() => setCopied(false), 1500)
+                })
+              }
+            >
+              <Icon name={copied ? 'check' : 'copy'} />
+            </button>
+          )}
+          {Number.isFinite(LIFETIME[card.kind]) && (
+            <button
+              className="isle-tool"
+              aria-label="Fixar"
+              title={isPinned ? 'Deixar de fixar' : 'Fixar: não desaparece sozinho'}
+              aria-pressed={isPinned}
+              onClick={(e) => {
+                e.stopPropagation()
+                setPinned((list) => (isPinned ? list.filter((x) => x !== id) : [...list, id]))
+              }}
+            >
+              <Icon name="pin" />
+            </button>
+          )}
           {card.kind !== 'permission' && <Close onClick={stop} life={life} />}
         </header>
         {card.kind === 'weather' && <Weather card={card} />}
@@ -291,8 +491,24 @@ export function Island() {
   return (
     <div
       ref={root}
-      className={`island ${visible ? 'in' : 'out'} ${silent ? 'silent' : ''} ${voice.state} ${item && item.card.kind !== 'done' && item.card.kind !== 'timer' ? 'open' : ''}`}
-      style={{ width, height: height || undefined }}
+      className={`island ${visible ? 'in' : 'out'} ${silent ? 'silent' : ''} ${voice.state} ${item && item.card.kind !== 'done' && item.card.kind !== 'timer' ? 'open' : ''} ${current?.kind === 'center' ? 'open' : ''} ${current?.kind === 'rest' ? 'rest' : ''}`}
+      style={{ width, height: height || undefined, zoom: ZOOM[config.tamanho] }}
+      onWheel={wheel}
+      onPointerDown={(e) => (swipe.current = (e.target as Element).closest('input, .card-note, .card-detail, ul') ? null : e.clientY)}
+      onPointerMove={(e) => {
+        // Arrastar para cima manda-a embora.
+        if (swipe.current === null || e.buttons === 0) return
+        const moved = e.clientY - swipe.current
+        // Só a partir daqui é um gesto; antes, os botões recebem o clique.
+        if (moved < -5) root.current!.setPointerCapture(e.pointerId)
+        root.current!.style.translate = `0 ${Math.min(0, moved)}px`
+      }}
+      onPointerUp={(e) => {
+        const gone = swipe.current !== null && e.clientY - swipe.current < -16
+        swipe.current = null
+        root.current!.style.translate = ''
+        if (gone) flick()
+      }}
       onMouseEnter={() => {
         hovered.current = true
         setOver(true)

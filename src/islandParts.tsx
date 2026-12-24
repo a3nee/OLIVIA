@@ -1,5 +1,7 @@
 /** O que a ilha da OLIVIA sabe mostrar: tempo, agenda, temporizadores, notas, avisos, autorizações e imagens. */
 import type { Card } from '../shared/types.ts'
+import { useState } from 'react'
+import { getIslandConfig } from './islandConfig.ts'
 import { sky, SkyIcon } from './sky.tsx'
 
 /** Quanto tempo cada cartão fica à vista (sem o rato por cima). Os temporizadores ficam até acabarem. */
@@ -10,6 +12,8 @@ export const LIFETIME: Record<Card['kind'], number> = {
   done: 4_000,
   image: 25_000,
   briefing: 30_000,
+  activity: 0,
+  center: 0,
   alert: 120_000,
   // Fica até ser respondida (aqui ou na janela da OLIVIA).
   permission: Infinity,
@@ -28,16 +32,20 @@ export interface Item {
   leaving: boolean
 }
 
+/** O som dos avisos: sino, suave (um só tom, mais baixo) ou nenhum. */
 export function chime() {
+  const sound = getIslandConfig().som
+  if (sound === 'nenhum') return
   try {
     const context = new AudioContext()
-    ;[0, 0.18, 0.36].forEach((at, i) => {
+    const soft = sound === 'suave'
+    ;(soft ? [0] : [0, 0.18, 0.36]).forEach((at, i) => {
       const tone = context.createOscillator()
       const volume = context.createGain()
       tone.type = 'sine'
-      tone.frequency.value = [784, 988, 1319][i]
+      tone.frequency.value = soft ? 523 : [784, 988, 1319][i]
       volume.gain.setValueAtTime(0.0001, context.currentTime + at)
-      volume.gain.exponentialRampToValueAtTime(0.12, context.currentTime + at + 0.02)
+      volume.gain.exponentialRampToValueAtTime(soft ? 0.06 : 0.12, context.currentTime + at + 0.02)
       volume.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + at + 0.5)
       tone.connect(volume).connect(context.destination)
       tone.start(context.currentTime + at)
@@ -163,14 +171,16 @@ export function Timer({ card, now, extend, stop }: { card: Extract<Card, { kind:
 }
 
 export function Note({ card }: { card: Extract<Card, { kind: 'note' }> }) {
+  // Os pontos riscam-se com um clique: compras, passos de uma receita.
+  const [ticked, setTicked] = useState<number[]>([])
   return (
     <>
       <div className="card-note">
         {card.text.split('\n').map((line, i) =>
           /^\s*[-•*]\s+/.test(line) ? (
-            <p key={i} className="bullet">
+            <button key={i} className="bullet" role="checkbox" aria-checked={ticked.includes(i)} onClick={() => setTicked((t) => (t.includes(i) ? t.filter((x) => x !== i) : [...t, i]))}>
               {line.replace(/^\s*[-•*]\s+/, '')}
-            </p>
+            </button>
           ) : line.trim() ? (
             <p key={i}>{line}</p>
           ) : (

@@ -6,6 +6,7 @@ import { ActivityCard } from './ActivityCard.tsx'
 import { AssistantCard } from './AssistantCard.tsx'
 import { ShortcutsCard } from './ShortcutsCard.tsx'
 import { CommandsCard } from './CommandsCard.tsx'
+import { IslandCard } from './IslandCard.tsx'
 import { FolderButton } from './FolderButton.tsx'
 import { PxpipeCard } from './PxpipeCard.tsx'
 import { UpdateCard } from './Update.tsx'
@@ -15,6 +16,7 @@ import { VoiceCard } from './VoiceCard.tsx'
 
 export const TABS = [
   { id: 'geral', label: 'Geral', icon: 'settings', about: 'Aspeto, arranque, atualizações e atalhos.' },
+  { id: 'ilha', label: 'Ilha', icon: 'pin', about: 'A ilha do topo do ecrã: quando aparece e que aspeto tem.' },
   { id: 'modelos', label: 'Modelos', icon: 'brain', about: 'Que modelos a OLIVIA pode usar.' },
   { id: 'voz', label: 'Voz', icon: 'voice', about: 'Como a OLIVIA fala contigo.' },
   { id: 'assistente', label: 'Assistente', icon: 'check', about: 'Lembretes, rotinas, vigias, computador e telemóvel.' },
@@ -139,6 +141,8 @@ export function SettingsPanel({ initialTab, settings, onChange, onError }: Props
             <ShortcutsCard settings={settings} save={save} />
           </>
         )}
+
+        {tab === 'ilha' && <IslandCard />}
 
         {tab === 'modelos' && (
           <>

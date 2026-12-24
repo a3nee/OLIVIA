@@ -16,7 +16,7 @@ const AWAY_ONLY = new Set<Card['kind']>(['done', 'alert', 'permission', 'image']
 
 export function startOverlays(
   origin: string,
-  options: { mainFocused: () => boolean; openMain: (view?: 'today') => void; openConversation: (id: string) => void },
+  options: { mainFocused: () => boolean; openMain: (view?: 'today') => void; openConversation: (id: string) => void; listen: () => void; ask: () => void },
 ) {
   const make = (width: number, height: number) => {
     const win = new BrowserWindow({
@@ -53,12 +53,24 @@ export function startOverlays(
   let island: BrowserWindow | undefined
   let ready: Promise<void> | undefined
   let shown = false
+  /** À vista só em repouso (as horas): o ponto da voz no canto continua a fazer falta. */
+  let resting = false
+  let setup = { position: 'centro', edge: false }
   let hideTimer: ReturnType<typeof setTimeout> | undefined
   let voice = { state: 'off', heard: '' }
+
+  // Normalmente não recebe o teclado, para não o roubar ao programa que está a ser usado.
+  const keyboard = (win: BrowserWindow, on: boolean) => {
+    win.setFocusable(on)
+    win.setSkipTaskbar(true)
+    if (on) win.focus()
+  }
 
   const islandWindow = async () => {
     if (!island || island.isDestroyed()) {
       island = make(ISLAND.width, ISLAND.height)
+      const created = island
+      created.on('blur', () => !created.isDestroyed() && created.isFocusable() && keyboard(created, false))
       ready = island.loadURL(`${origin}/#ilha`).catch(() => {})
     }
     const win = island
@@ -73,15 +85,33 @@ export function startOverlays(
   /** A voz só aparece quando a OLIVIA não está à frente. */
   const sendVoice = () => void send('island-voice', { state: SHOWN.has(voice.state) && !options.mainFocused() ? voice.state : 'off', heard: voice.heard })
 
+  /** No topo do ecrã onde está o rato, no lado escolhido. */
+  const place = (win: BrowserWindow) => {
+    const { x, y, width } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds
+    const free = width - ISLAND.width
+    win.setPosition(Math.round(x + (setup.position === 'esquerda' ? 0 : setup.position === 'direita' ? free : free / 2)), y)
+  }
+
+  // Escondida, aparece quando o rato fica um instante encostado ao topo do ecrã.
+  let touching = 0
+  const edge = setInterval(() => {
+    if (!setup.edge || shown) return void (touching = 0)
+    const point = screen.getCursorScreenPoint()
+    const { x, y, width } = screen.getDisplayNearestPoint(point).bounds
+    const target = x + (setup.position === 'esquerda' ? 130 : setup.position === 'direita' ? width - 280 : width / 2)
+    touching = point.y <= y + 1 && Math.abs(point.x - target) < 130 ? touching + 1 : 0
+    if (touching === 3) void send('island-peek', null)
+  }, 120)
+
   // É a página que sabe se tem alguma coisa para mostrar.
-  ipcMain.on('island-visible', (event, visible) => {
+  ipcMain.on('island-visible', (event, visible, onlyResting) => {
     if (!from(event, island)) return
     const win = island!
     clearTimeout(hideTimer)
+    resting = onlyResting === true
     if (visible) {
       if (!win.isVisible()) {
-        const { x, y, width } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds
-        win.setPosition(Math.round(x + (width - ISLAND.width) / 2), y)
+        place(win)
         win.setIgnoreMouseEvents(true, { forward: true })
         win.showInactive()
       }
@@ -95,6 +125,18 @@ export function startOverlays(
   ipcMain.on('island-mouse', (event, inside) => {
     if (from(event, island)) island!.setIgnoreMouseEvents(!inside, { forward: true })
   })
+  ipcMain.on('island-setup', (event, next) => {
+    if (!from(event, island)) return
+    const moved = setup.position !== next?.position
+    setup = { position: String(next?.position), edge: next?.edge === true }
+    if (moved && island!.isVisible()) place(island!)
+  })
+  ipcMain.on('island-focus', (event, on) => {
+    if (!from(event, island)) return
+    if (on === true || island!.isFocusable()) keyboard(island!, on === true)
+  })
+  ipcMain.on('island-listen', (event) => from(event, island) && options.listen())
+  ipcMain.on('island-ask', (event) => from(event, island) && options.ask())
   ipcMain.on('island-open', (event, conversationId) => {
     if (!from(event, island)) return
     if (typeof conversationId === 'string' && conversationId) options.openConversation(conversationId)
@@ -152,13 +194,15 @@ export function startOverlays(
       if (shown) island?.webContents.send('island-level', value)
     },
     /** A ilha está à vista (o ponto do canto fica escondido). */
-    bubbleShown: () => shown,
+    bubbleShown: () => shown && !resting,
     card(card: Card) {
       if (AWAY_ONLY.has(card.kind) && options.mainFocused()) return
       void send('card', card)
     },
     briefing: () => void send('card', { kind: 'briefing' } satisfies Card),
+    center: () => void send('card', { kind: 'center' } satisfies Card),
     destroy() {
+      clearInterval(edge)
       island?.destroy()
       glow?.destroy()
     },
