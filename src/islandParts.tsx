@@ -83,7 +83,7 @@ export function Weather({ card }: { card: Extract<Card, { kind: 'weather' }> }) 
   const look = sky(card.code, h >= 20 || h < 7)
   return (
     <>
-      <p className="card-label">tempo · {card.place}</p>
+      <p className="card-label">Tempo · {card.place}</p>
       <div className="card-weather-now">
         <SkyIcon icon={look.icon} className="card-sky" />
         <strong>{card.now}°</strong>
@@ -110,7 +110,7 @@ export function Weather({ card }: { card: Extract<Card, { kind: 'weather' }> }) 
 export function Agenda({ card }: { card: Extract<Card, { kind: 'agenda' }> }) {
   return (
     <>
-      <p className="card-label">{card.title.toLowerCase()}</p>
+      <p className="card-label">{card.title}</p>
       {card.events.length ? (
         <ul className="card-list">
           {card.events.slice(0, 8).map((e, i) => (
@@ -144,7 +144,7 @@ export function Timer({ card, now }: { card: Extract<Card, { kind: 'timer' }>; n
         <circle cx="32" cy="32" r={r} className="bar" strokeDasharray={length} strokeDashoffset={length * (1 - progress)} />
       </svg>
       <div>
-        <p className="card-label">{card.label.toLowerCase()}</p>
+        <p className="card-label">{card.label}</p>
         <strong>{done ? 'Terminou!' : clock(left)}</strong>
       </div>
     </div>
@@ -227,7 +227,7 @@ export function Permission({ card, close }: { card: Extract<Card, { kind: 'permi
   }
   return (
     <>
-      <p className="card-label">a olivia precisa da tua autorização</p>
+      <p className="card-label">A Olivia precisa da tua autorização</p>
       <p className="card-title">{card.title}</p>
       <pre className="card-detail">{card.detail}</pre>
       <div className="card-actions">
@@ -243,7 +243,7 @@ export function Permission({ card, close }: { card: Extract<Card, { kind: 'permi
 export function Picture({ card }: { card: Extract<Card, { kind: 'image' }> }) {
   return (
     <>
-      <p className="card-label">{card.title.toLowerCase()}</p>
+      <p className="card-label">{card.title}</p>
       <div className={`card-images n${Math.min(card.urls.length, 4)}`}>
         {card.urls.slice(0, 4).map((url) => (
           <img key={url} src={url} alt="" draggable={false} />

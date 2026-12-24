@@ -1,4 +1,5 @@
 import { applyAccent } from './accent.ts'
+import { transition } from './transition.ts'
 
 /** Tema claro, escuro ou o do Windows. É uma preferência deste ecrã, por isso fica no browser. */
 export type Theme = 'sistema' | 'escuro' | 'claro'
@@ -20,7 +21,7 @@ function apply() {
 
 export function setTheme(theme: Theme) {
   localStorage.setItem('theme', theme)
-  apply()
+  transition(apply)
 }
 
 export function startTheme() {

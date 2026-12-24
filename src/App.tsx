@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AUTO, type AppState, type Conversation, type Effort, type Mode, type Project, type Settings } from '../shared/types.ts'
 import { api } from './api.ts'
+import { transition } from './transition.ts'
 import { Chat, type Spoken } from './components/Chat.tsx'
 import { Icon } from './components/Icon.tsx'
 import { MemoryPanel } from './components/MemoryPanel.tsx'
@@ -156,11 +157,7 @@ export function App() {
   }, [shownId, state, reload])
 
   const paletteItems = (): PaletteItem[] => {
-    const prefill = (text: string) => {
-      newChat()
-      setTimeout(() => window.dispatchEvent(new CustomEvent('olivia:prefill', { detail: text })), 150)
-    }
-    return [
+    const commands: PaletteItem[] = [
       { label: 'Nova conversa', icon: 'plus', hint: keys.current.nova, run: () => newChat() },
       { label: 'Conversa privada', icon: 'lock', hint: 'sem memória, apaga-se ao sair', run: () => newChat(null, true) },
       {
@@ -178,21 +175,31 @@ export function App() {
       { label: 'Plugins', icon: 'plug', run: () => go({ kind: 'plugins' }) },
       { label: 'Artifacts', icon: 'shapes', run: () => go({ kind: 'artifacts' }) },
       { label: 'Mostrar ou esconder a barra lateral', icon: 'sidebar', hint: keys.current.barra, run: () => setSidebar((s) => !s) },
-      ...TABS.map((t): PaletteItem => ({ label: `Definições: ${t.label}`, icon: 'settings', hint: t.about, run: () => go({ kind: 'settings', tab: t.id }) })),
-      ...state!.settings.commands.filter((c) => c.name).map((c): PaletteItem => ({ label: `/${c.name}`, icon: 'edit', hint: c.prompt.slice(0, 70), run: () => prefill(`${c.prompt} `) })),
-      ...state!.projects.map((p): PaletteItem => ({ label: `Projeto: ${p.name}`, icon: 'folder', run: () => go({ kind: 'project', id: p.id }) })),
-      ...state!.conversations.slice(0, 40).map((c): PaletteItem => ({ label: c.title, icon: 'clock', hint: 'abrir conversa', run: () => go({ kind: 'chat', id: c.id }) })),
     ]
+    const all: [string, PaletteItem[]][] = [
+      ['Ir para', commands],
+      ['Definições', TABS.map((t): PaletteItem => ({ label: t.label, icon: 'settings', hint: t.about, run: () => go({ kind: 'settings', tab: t.id }) }))],
+      ['Comandos', state!.settings.commands.filter((c) => c.name).map((c): PaletteItem => ({ label: `/${c.name}`, icon: 'edit', hint: c.prompt.slice(0, 70), run: () => prefill(`${c.prompt} `) }))],
+      ['Projetos', state!.projects.map((p): PaletteItem => ({ label: p.name, icon: 'folder', run: () => go({ kind: 'project', id: p.id }) }))],
+      ['Conversas', state!.conversations.slice(0, 40).map((c): PaletteItem => ({ label: c.title, icon: 'chat', run: () => go({ kind: 'chat', id: c.id }) }))],
+    ]
+    return all.flatMap(([group, items]) => items.map((item) => ({ ...item, group })))
   }
 
   const run = (promise: Promise<unknown>) => promise.then(reload).catch((e) => setError(e.message))
 
-  if (!state) return <div className="loading">{error || 'A carregar…'}</div>
+  if (!state) return <div className="loading">{error || <img className="mark" src="/logo.png" alt="A carregar…" />}</div>
 
-  const go = (next: View) => {
-    setView(next)
-    if (window.innerWidth <= 760) setSidebar(false)
-    setError('')
+  const go = (next: View) =>
+    transition(() => {
+      setView(next)
+      if (window.innerWidth <= 760) setSidebar(false)
+      setError('')
+    })
+
+  const prefill = (text: string) => {
+    newChat()
+    setTimeout(() => window.dispatchEvent(new CustomEvent('olivia:prefill', { detail: text })), 150)
   }
 
   const newChat = (projectId: string | null = null, priv = false) => {
@@ -220,6 +227,10 @@ export function App() {
         state={state}
         view={view}
         running={running}
+        onSearch={() => {
+          setSidebar(true)
+          setTimeout(() => document.getElementById('search')?.focus())
+        }}
         onOpen={go}
         voiceOn={voice.enabled}
         onVoice={voice.toggle}
@@ -283,7 +294,7 @@ export function App() {
             state={state}
             draft={draft}
             onDraft={setDraft}
-            onCreated={(id) => setView({ kind: 'chat', id })}
+            onCreated={(id) => transition(() => setView({ kind: 'chat', id }))}
             onConversation={upsert}
             onProject={(project) => setState((s) => s && { ...s, projects: [...s.projects.filter((p) => p.id !== project.id), project] })}
             onSettings={() => go({ kind: 'settings' })}
@@ -307,7 +318,7 @@ export function App() {
             onError={setError}
           />
         )}
-        {view.kind === 'artifacts' && <ArtifactsPanel onOpen={(id) => go({ kind: 'chat', id })} onError={setError} />}
+        {view.kind === 'artifacts' && <ArtifactsPanel onAsk={prefill} onOpen={(id) => go({ kind: 'chat', id })} onError={setError} />}
         {view.kind === 'memory' && <MemoryPanel onError={setError} />}
         {view.kind === 'project' && (
           <ProjectEditor

@@ -79,7 +79,7 @@ input:not([type=checkbox]):focus, textarea:focus { border-color: var(--line-stro
 ::placeholder { color: var(--faint); }
 .ico { width: 16px; height: 16px; flex: none; }
 .spacer { flex: 1; }
-.loading { padding: 40px; color: var(--muted); }
+.loading { height: 100dvh; display: grid; place-items: center; color: var(--muted); }
 .crash { max-width: 560px; margin: 0 auto; padding: 18vh 24px 24px; }
 .crash p, .crash summary { color: var(--muted); }
 .crash details { margin-top: 24px; }

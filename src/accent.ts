@@ -1,3 +1,5 @@
+import { transition } from './transition.ts'
+
 /** A cor de destaque. Como o tema, é uma preferência deste ecrã. */
 export const ACCENTS = [
   { id: 'azeitona', label: 'Azeitona' },
@@ -15,5 +17,5 @@ export function applyAccent() {
 
 export function setAccent(accent: Accent) {
   localStorage.setItem('accent', accent)
-  applyAccent()
+  transition(applyAccent)
 }

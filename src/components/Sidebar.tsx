@@ -13,6 +13,8 @@ interface Props {
   voiceOn: boolean
   running: string[]
   onVoice: () => void
+  /** Abre a barra, se estiver recolhida, e vai para a pesquisa. */
+  onSearch: () => void
   onOpen: (view: View) => void
   onNewChat: (projectId?: string | null) => void
   onRename: (c: Conversation, title: string) => void
@@ -36,7 +38,7 @@ function groupByDate(list: Conversation[]): [string, Conversation[]][] {
     .filter(([, items]) => items.length)
 }
 
-export function Sidebar({ state, view, running, voiceOn, onVoice, onOpen, onNewChat, onRename, onPin, onDelete }: Props) {
+export function Sidebar({ state, view, running, voiceOn, onVoice, onSearch, onOpen, onNewChat, onRename, onPin, onDelete }: Props) {
   const [search, setSearch] = useState('')
   const [renaming, setRenaming] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -114,23 +116,23 @@ export function Sidebar({ state, view, running, voiceOn, onVoice, onOpen, onNewC
   return (
     <aside>
       <div className="brand">
-        <img className="mark" src="/logo-small.png" alt="" /> Olivia
+        <img className="mark" src="/logo-small.png" alt="" /> <span>Olivia</span>
       </div>
-      <button className="new-chat" onClick={() => onNewChat(activeFilter)}>
-        <Icon name="plus" /> Nova conversa <kbd>{resolveShortcuts(state.settings.shortcuts).nova}</kbd>
+      <button className="new-chat" onClick={() => onNewChat(activeFilter)} title="Nova conversa">
+        <Icon name="plus" /> <span>Nova conversa</span> <kbd>{resolveShortcuts(state.settings.shortcuts).nova}</kbd>
       </button>
-      <label className="item nav search">
+      <label className="item nav search" onClick={onSearch} title="Procurar">
         <Icon name="search" />
         <input id="search" placeholder="Procurar" value={search} onChange={(e) => setSearch(e.target.value)} />
         <kbd>{resolveShortcuts(state.settings.shortcuts).procurar}</kbd>
       </label>
 
-      <button className={view.kind === 'today' ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind: 'today' })}>
-        <Icon name="sun" /> Hoje
+      <button className={view.kind === 'today' ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind: 'today' })} title="Hoje">
+        <Icon name="sun" /> <span>Hoje</span>
       </button>
       {(['plugins', 'artifacts'] as const).map((kind) => (
-        <button key={kind} className={view.kind === kind ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind })}>
-          <Icon name={kind === 'plugins' ? 'plug' : 'shapes'} /> {kind === 'plugins' ? 'Plugins' : 'Artifacts'}
+        <button key={kind} className={view.kind === kind ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind })} title={kind === 'plugins' ? 'Plugins' : 'Artifacts'}>
+          <Icon name={kind === 'plugins' ? 'plug' : 'shapes'} /> <span>{kind === 'plugins' ? 'Plugins' : 'Artifacts'}</span>
         </button>
       ))}
 

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from './Icon.tsx'
 
 export interface PaletteItem {
   label: string
   hint?: string
+  group?: string
   icon?: IconName
   run: () => void
 }
@@ -18,14 +19,14 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () 
 
   const shown = useMemo(() => {
     const words = plain(query).split(/\s+/).filter(Boolean)
-    return items.filter((i) => words.every((w) => plain(`${i.label} ${i.hint ?? ''}`).includes(w))).slice(0, 40)
+    return items.filter((i) => words.every((w) => plain(`${i.group ?? ''} ${i.label} ${i.hint ?? ''}`).includes(w))).slice(0, 40)
   }, [items, query])
 
   useEffect(() => {
     setAt(0)
   }, [query])
   useEffect(() => {
-    list.current?.children[at]?.scrollIntoView({ block: 'nearest' })
+    list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' })
   }, [at])
 
   const go = (item: PaletteItem | undefined) => {
@@ -37,6 +38,8 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () 
   return (
     <div className="palette-backdrop" onMouseDown={onClose}>
       <div className="palette" role="dialog" aria-label="Paleta de comandos" onMouseDown={(e) => e.stopPropagation()}>
+        <label>
+          <Icon name="search" />
         <input
           autoFocus
           placeholder="O que queres fazer?"
@@ -50,16 +53,23 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () 
             else if (e.key === 'Enter') (e.preventDefault(), go(shown[at]))
           }}
         />
+        </label>
         <ul ref={list} role="listbox">
           {shown.map((item, i) => (
-            <li key={`${item.label}-${i}`} role="option" aria-selected={i === at} className={i === at ? 'on' : ''} onMouseEnter={() => setAt(i)} onClick={() => go(item)}>
+            <Fragment key={`${item.label}-${i}`}>
+              {item.group !== shown[i - 1]?.group && <li className="head" role="presentation">{item.group}</li>}
+            <li role="option" aria-selected={i === at} className={i === at ? 'on' : ''} onMouseEnter={() => setAt(i)} onClick={() => go(item)}>
               {item.icon && <Icon name={item.icon} />}
               <span>{item.label}</span>
               {item.hint && <small>{item.hint}</small>}
             </li>
+            </Fragment>
           ))}
           {!shown.length && <li className="none">Nada com isso.</li>}
         </ul>
+        <footer aria-hidden="true">
+          <kbd>↑</kbd> <kbd>↓</kbd> escolher <kbd>Enter</kbd> abrir <kbd>Esc</kbd> fechar
+        </footer>
       </div>
     </div>
   )

@@ -1,5 +1,8 @@
 /** Ícones de linha, a uma só cor. */
 const PATHS = {
+  down: 'M12 5v14M6 13l6 6 6-6',
+  chat: 'M4 5h16v11H11l-4 4v-4H4z',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
   image: 'M4 5h16v14H4zM4 16l4.5-4.5 4 4L15 13l5 5M15.5 8.5h.01',
   mail: 'M3 6h18v12H3zM3.5 7l8.5 6 8.5-6',
   text: 'M5 6h14M5 11h14M5 16h8',

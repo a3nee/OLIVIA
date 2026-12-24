@@ -82,6 +82,8 @@ export function Chat(props: Props) {
   const [next, setNext] = useState<string[]>([])
   const end = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  // Longe do fim: mostra o botão para lá voltar.
+  const [away, setAway] = useState(false)
   const current = useRef(conversationId)
   current.current = conversationId
 
@@ -114,6 +116,7 @@ export function Chat(props: Props) {
     setShowPreview(false)
     stopSpeaking()
     follow.current = true
+    setAway(false)
     if (conversationId) void load(conversationId)
   }, [conversationId])
 
@@ -306,6 +309,7 @@ export function Chat(props: Props) {
         onScroll={(e) => {
           const el = e.currentTarget
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          setAway(!follow.current)
         }}
       >
         {empty && (
@@ -479,6 +483,13 @@ export function Chat(props: Props) {
         )}
         <div ref={end} />
       </div>
+      {away && !empty && (
+        <div className="to-end">
+          <button onClick={() => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })} title="Ir para o fim" aria-label="Ir para o fim">
+            <Icon name="down" />
+          </button>
+        </div>
+      )}
 
       <Composer
         key={conversationId ?? 'novo'}

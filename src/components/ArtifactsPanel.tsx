@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Artifact } from '../../shared/types.ts'
 import { api } from '../api.ts'
+import { Icon } from './Icon.tsx'
 import { Zoomable } from './Lightbox.tsx'
 
 const FILTERS = [
@@ -52,7 +53,7 @@ function Preview({ artifact: a }: { artifact: Artifact }) {
   )
 }
 
-export function ArtifactsPanel({ onOpen, onError }: { onOpen: (conversationId: string) => void; onError: (message: string) => void }) {
+export function ArtifactsPanel({ onAsk, onOpen, onError }: { onAsk: (text: string) => void; onOpen: (conversationId: string) => void; onError: (message: string) => void }) {
   const [list, setList] = useState<Artifact[] | null>(null)
   const [filter, setFilter] = useState('')
   const [open, setOpen] = useState<Artifact | null>(null)
@@ -91,15 +92,27 @@ export function ArtifactsPanel({ onOpen, onError }: { onOpen: (conversationId: s
         ) : (
           <>
             <h2>Artifacts</h2>
-            <div className="row">
+            <div className="segments">
               {FILTERS.map((f) => (
-                <button key={f.id} className={filter === f.id ? 'primary' : ''} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+                <button key={f.id} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
                   {f.label}
                 </button>
               ))}
             </div>
             {list && !shown.length && (
-              <p className="hint">Ainda não há nada aqui. Pede uma página, um pedaço de código ou uma imagem numa conversa.</p>
+              <div className="blank">
+                <div className="blank-art" aria-hidden="true">
+                  <i><Icon name="text" /></i>
+                  <i><Icon name="image" /></i>
+                  <i><Icon name="code" /></i>
+                </div>
+                <strong>{list.length ? 'Nada deste tipo' : 'Ainda não há nada aqui'}</strong>
+                <p>O que a Olivia criar nas conversas, como páginas, código e imagens, fica guardado aqui.</p>
+                <div className="row">
+                  <button className="primary" onClick={() => onAsk('Faz uma página ')}>Pedir uma página</button>
+                  <button onClick={() => onAsk('Gera uma imagem: ')}>Pedir uma imagem</button>
+                </div>
+              </div>
             )}
             <div className="grid">
               {shown.map((a) => (

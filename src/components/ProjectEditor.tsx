@@ -34,6 +34,8 @@ export function ProjectEditor({ base, project, onSave, onDelete }: Props) {
         onSave(values)
       }}
     >
+      <h2>{project ? project.name : 'Novo projeto'}</h2>
+      <p className="hint">Conversas com as mesmas instruções, notas e pasta.</p>
       <label>
         Nome
         <input {...bind('name')} required />

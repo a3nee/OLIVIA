@@ -30,6 +30,7 @@
   --accent-text: #1a1d0b;
   --tint: color-mix(in srgb, var(--accent) 13%, var(--bg));
   --ease: cubic-bezier(.2, .7, .2, 1);
+  --spring: cubic-bezier(.3, 1.5, .5, 1);
   font: 14px/1.6 'Onest Variable', 'Segoe UI Variable Text', system-ui, sans-serif;
 }
 :root[data-theme='light'] {
@@ -93,7 +94,8 @@ select, input:not([type=checkbox]), textarea {
 :root[data-theme='light'] :is(select, input:not([type=checkbox]), textarea) { border-color: var(--line-strong); }
 select:focus, input:not([type=checkbox]):focus, textarea:focus { border-color: var(--field-focus); outline: none; }
 input[type=checkbox] { border-color: transparent; background: var(--line-strong); width: 32px; height: 19px; }
-input[type=checkbox]::after { top: 3px; left: 3px; width: 13px; height: 13px; }
+input[type=checkbox]::after { top: 3px; left: 3px; width: 13px; height: 13px; transition: transform .28s var(--spring), width .15s; }
+input[type=checkbox]:active::after { width: 16px; }
 input[type=checkbox]:checked { background: var(--accent); border-color: transparent; }
 input[type=checkbox]:checked::after { transform: translateX(13px); }
 
@@ -107,7 +109,7 @@ input[type=checkbox]:checked::after { transform: translateX(13px); }
 /* A barra lateral é a moldura; a página pousa em cima dela, com os cantos redondos. */
 .app { background: var(--side); }
 main { background: var(--bg); border-radius: 20px 0 0 20px; }
-.app:is(.collapsed, .full) main { border-radius: 0; }
+.app.full main { border-radius: 0; }
 aside { background: var(--side); border-right: 0; width: 268px; padding: 0 12px 10px; gap: 2px; }
 .menu-toggle { left: 221px; }
 .brand { gap: 9px; padding: 0 8px; margin-bottom: 6px; font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
@@ -143,6 +145,30 @@ aside h4 button { background: transparent; border-radius: 6px; }
 .update button { background: var(--accent); color: var(--accent-text); }
 .update button:hover:not(:disabled) { background: var(--accent-hover); }
 
+/* Recolhida, a barra fica só com os ícones. */
+.app > aside { transition: width .28s var(--ease); }
+@media (min-width: 761px) {
+  .app.collapsed:not(.full) > aside { display: flex; width: 64px; }
+  .app.collapsed .bar { padding-left: 20px; }
+  .app.collapsed:not(.full) .menu-toggle { left: 14px; }
+  .app.collapsed > aside :is(.brand > *, .new-chat > :not(.ico), .nav > :not(.ico), .update) { display: none; }
+  .app.collapsed > aside :is(.new-chat, .item.nav) { width: 40px; height: 40px; flex: none; justify-content: center; padding: 0; }
+  .app.collapsed > aside .item.nav { display: grid; place-items: center; background: transparent; margin: 0; }
+  .app.collapsed > aside .item.nav:is(:hover, .active) { background: var(--raised); }
+  .app.collapsed > aside .item.nav .ico { margin: 0; }
+  .app.collapsed > aside .scroll { visibility: hidden; overflow: hidden; }
+  .app.collapsed > aside .foot { flex-direction: column; align-items: center; }
+  .app.collapsed > aside .foot > * { width: 40px; justify-content: center; }
+  .app.collapsed > aside :is(.usage-panel, .checked) { left: 52px; right: auto; bottom: 0; width: 260px; }
+}
+
+/* Passagens entre ecrãs (src/transition.ts). A caixa de escrita desliza do centro para o fundo. */
+.composer { view-transition-name: escrita; }
+::view-transition-group(*) { animation-duration: .34s; animation-timing-function: var(--ease); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
+
+.loading .mark { width: 44px; height: 44px; animation: pulse 1.6s ease-in-out infinite; }
+
 /* O que flutua: é a única coisa com sombra. */
 .menu, .usage-panel, .checked, .voicebar {
   background: var(--float); border: 1px solid var(--line-strong); border-radius: 16px;
@@ -166,7 +192,8 @@ aside h4 button { background: transparent; border-radius: 6px; }
 .chat.is-empty > .messages { width: min(768px, calc(100% - 32px)); margin: auto auto 0; padding: 0 6px 26px; mask-image: none; }
 /* Esbate-se em cima, onde ficam os botões da janela do Windows. */
 .rosette { position: absolute; inset: 0; pointer-events: none; mask-image: linear-gradient(transparent 48px, #000 150px); }
-.rosette svg { position: absolute; top: 50%; right: -390px; width: 860px; height: 860px; margin-top: -450px; fill: none; stroke: var(--accent); stroke-width: 1.1; opacity: .42; mask-image: linear-gradient(100deg, transparent 36%, #000 66%); animation: unwind 1.8s var(--ease) both; }
+.rosette svg { position: absolute; top: 50%; right: -390px; width: 860px; height: 860px; margin-top: -450px; fill: none; stroke: var(--accent); stroke-width: 1.2; opacity: .6; mask-image: linear-gradient(100deg, transparent 30%, #000 56%); overflow: visible; animation: unwind 1.8s var(--ease) both; }
+.rosette g { transform-origin: 500px 500px; transform: rotate(var(--turn, 0deg)); transition: transform 1.2s var(--ease); }
 @keyframes unwind { from { opacity: 0; transform: rotate(-38deg) scale(.88); } }
 .empty { align-items: flex-start; gap: 12px; text-align: left; animation: rise .5s var(--ease) both; }
 .empty h1 { max-width: 620px; font-size: 42px; font-weight: 500; letter-spacing: -.035em; line-height: 1.12; text-wrap: balance; color: var(--text); }
@@ -180,14 +207,14 @@ aside h4 button { background: transparent; border-radius: 6px; }
 
 /* Caixa de escrita. */
 .composer {
-  border-radius: 22px; background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: 24px; background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(22px) saturate(1.4); border: 1px solid var(--line-strong);
   box-shadow: 0 14px 34px -22px var(--shadow); padding: 16px 12px 11px; margin-bottom: 18px;
   transition: border-color .18s, box-shadow .25s var(--ease);
 }
 .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 50%, var(--line-strong)); }
 .composer :focus-visible { outline: none; }
 .composer button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-:root[data-theme='light'] .composer { background: #fff; }
+:root[data-theme='light'] .composer { background: #ffffffd1; }
 .composer textarea:not(:disabled), :root[data-theme='light'] .composer textarea:not(:disabled) { background: none; border: 0; border-radius: 0; padding: 0 8px 16px; font-size: 15.5px; }
 .toolbar button, .toolbar .ghost { height: 32px; }
 .toolbar button.ghost { color: var(--muted); }
@@ -207,7 +234,11 @@ button.chip:hover:not(:disabled) { background: var(--line-strong); }
 }
 
 /* Conversa: a pergunta leva cor, a resposta fica limpa sobre a página. */
-.messages { scroll-behavior: smooth; mask-image: linear-gradient(transparent, #000 14px calc(100% - 24px), transparent); }
+/* O texto passa por trás da caixa de escrita, que é de vidro. */
+.messages { scroll-behavior: smooth; mask-image: linear-gradient(transparent, #000 14px); }
+.chat:not(.is-empty) .messages { margin-bottom: -64px; padding-bottom: 88px; scroll-padding-bottom: 88px; }
+.to-end { position: relative; z-index: 3; height: 0; display: flex; justify-content: center; }
+.to-end button { position: absolute; bottom: 14px; width: 38px; height: 38px; padding: 0; justify-content: center; background: var(--float); border: 1px solid var(--line-strong); box-shadow: 0 10px 26px -10px var(--shadow); animation: rise .2s var(--ease) both; }
 article { margin-bottom: 34px; animation: rise .28s var(--ease) both; }
 .bubble { max-width: min(85%, 620px); background: var(--tint); border: 0; border-radius: 20px 20px 6px 20px; padding: 11px 17px; font-size: 15px; line-height: 1.6; }
 .bubble .chip { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--soft); }
@@ -333,7 +364,35 @@ kbd { background: var(--raised); border: 0; border-radius: 7px; padding: 3px 9px
 }
 .grid .card .link:hover:not(:disabled) { background: var(--line-strong); }
 :root[data-theme='light'] .grid .card .link { background: var(--raised); }
-.plugin-logo { width: 22px; height: 22px; }
+/* Plugins: o logótipo num quadrado, o interruptor no canto, o nome por baixo. */
+.grid .card { transition: background .2s var(--ease), transform .25s var(--ease); }
+.grid .card:hover { background: var(--hover); transform: translateY(-2px); }
+.grid .card label.title { flex-wrap: wrap; align-items: flex-start; gap: 14px 0; }
+.grid .card label.title > :is(.plugin-logo, .ico) { box-sizing: border-box; width: 42px; height: 42px; padding: 10px; border-radius: 13px; background: var(--raised); }
+.plugin-logo.github { filter: none; }
+:root:not([data-theme='light']) .plugin-logo.github { filter: invert(1); background: #dbd9e0 !important; }
+.grid .card label.title .spacer { order: 3; flex: 0 0 100%; font-size: 15px; }
+.grid .card label.title input { margin-left: auto; }
+.grid .card.off label.title > :is(.plugin-logo, .ico) { opacity: .55; }
+
+/* Filtros num só bloco. */
+.segments { align-self: flex-start; display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface); }
+.segments button { background: transparent; color: var(--muted); font-weight: 400; }
+.segments button:hover:not(:disabled) { background: transparent; color: var(--text); }
+.segments button[aria-pressed='true'] { background: var(--raised); color: var(--text); font-weight: 500; }
+
+/* Página ainda vazia. */
+.blank { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 9vh 20px; text-align: center; }
+.blank strong { font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
+.blank p { max-width: 42ch; color: var(--muted); }
+.blank .row { margin-top: 14px; justify-content: center; }
+.blank-art { display: flex; margin-bottom: 22px; }
+.blank-art i { display: grid; place-items: center; width: 92px; height: 116px; margin: 0 -12px; border-radius: 18px; background: var(--raised); color: var(--muted); box-shadow: 0 0 0 4px var(--bg); animation: fan .6s var(--spring) both; }
+.blank-art i:nth-child(1) { rotate: -9deg; }
+.blank-art i:nth-child(2) { z-index: 1; translate: 0 -10px; background: var(--accent); color: var(--accent-text); }
+.blank-art i:nth-child(3) { rotate: 9deg; }
+.blank-art .ico { width: 26px; height: 26px; }
+@keyframes fan { from { opacity: 0; rotate: 0deg; transform: translateY(18px) scale(.9); } }
 
 .row > button[aria-pressed] { background: transparent; color: var(--muted); font-weight: 400; }
 .row > button[aria-pressed]:hover:not(:disabled) { background: var(--surface); color: var(--text); }
@@ -521,15 +580,25 @@ html.quick, html.quick body, html.quick #root { background: transparent; height:
 .flashcards.done { text-align: center; }
 
 /* Paleta de comandos */
-.palette-backdrop { -webkit-app-region: no-drag; position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; background: rgba(0, 0, 0, 0.55); }
-.palette { width: min(620px, 92vw); max-height: 70vh; display: flex; flex-direction: column; background: var(--float); color: var(--text); border-radius: 20px; box-shadow: 0 24px 80px -12px var(--shadow); overflow: hidden; }
-.palette input { border: 0; border-radius: 0; padding: 18px 22px; font-size: 16px; background: transparent; outline: none; }
-.palette ul { list-style: none; margin: 0; padding: 6px; overflow: auto; }
-.palette li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; cursor: pointer; }
+.palette-backdrop { -webkit-app-region: no-drag; position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding-top: 13vh; background: color-mix(in srgb, var(--side) 55%, transparent); backdrop-filter: blur(10px); animation: appear .16s both; }
+@keyframes appear { from { opacity: 0; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-10px) scale(.98); } }
+.palette { width: min(640px, 92vw); max-height: 66vh; display: flex; flex-direction: column; background: var(--float); color: var(--text); border: 1px solid var(--line-strong); border-radius: 22px; box-shadow: 0 30px 90px -20px var(--shadow); overflow: hidden; animation: drop .24s var(--ease) both; }
+.palette label { display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+.palette label .ico { width: 18px; height: 18px; color: var(--muted); }
+.palette input:not([type=checkbox]) { flex: 1; min-width: 0; border: 0; border-radius: 0; padding: 18px 0; font-size: 16.5px; background: transparent; outline: none; }
+.palette ul { flex: 1; min-height: 0; list-style: none; margin: 0; padding: 6px; overflow: auto; }
+.palette li { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 12px; cursor: pointer; scroll-margin: 36px 0 6px; }
+.palette li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette li.on { background: var(--raised); }
-.palette li small { margin-left: auto; opacity: 0.55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-.palette li.none { opacity: 0.6; cursor: default; }
-.palette li svg { flex: none; width: 18px; height: 18px; opacity: 0.8; }
+.palette li.on svg { color: var(--accent); }
+.palette li.head { padding: 12px 14px 5px; font-size: 12px; color: var(--faint); cursor: default; }
+.palette li small { margin-left: auto; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.palette li.none { color: var(--muted); cursor: default; }
+.palette li svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.palette footer { display: flex; align-items: center; gap: 6px; padding: 10px 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.palette footer kbd { padding: 1px 7px; font: 500 11px 'Onest Variable', system-ui, sans-serif; }
+.palette footer kbd:nth-of-type(n+3) { margin-left: 12px; }
 
 /* Atividade e atalhos */
 .health { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -661,4 +730,8 @@ html.quick, html.quick body, html.quick #root { background: transparent; height:
   .suggestions button { padding: 0 8px; }
   .rosette svg { right: -620px; opacity: .3; }
 }
-@media (prefers-reduced-motion: reduce) { .rosette svg, .suggestions, .t-hero, .t-block { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rosette g { transform: none; } .loading .mark, .to-end button, .palette, .palette-backdrop, .blank-art i, .rosette svg, .suggestions, .t-hero, .t-block { animation: none; } }
+
+/* O tempo leva um pouco da cor de destaque. */
+.today2 .t-weather { background: var(--tint); }
+.today2 .t-weather form button, .today2 .t-weather .row button { background: var(--accent); color: var(--accent-text); }

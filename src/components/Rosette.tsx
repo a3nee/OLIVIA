@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+
 /** O entrelaçado do logótipo, desenhado em grande: várias linhas da mesma flor de seis pontas, em duas voltas desencontradas. */
 const LINES = 11
 const paths = [0, Math.PI].flatMap((turn) =>
@@ -12,12 +14,21 @@ const paths = [0, Math.PI].flatMap((turn) =>
 )
 
 export function Rosette() {
+  const box = useRef<HTMLDivElement>(null)
+  // A flor roda um pouco com o rato.
+  useEffect(() => {
+    const move = (e: PointerEvent) => box.current?.style.setProperty('--turn', `${((e.clientX / window.innerWidth + e.clientY / window.innerHeight - 1) * 14).toFixed(1)}deg`)
+    window.addEventListener('pointermove', move)
+    return () => window.removeEventListener('pointermove', move)
+  }, [])
   return (
-    <div className="rosette" aria-hidden="true">
+    <div className="rosette" ref={box} aria-hidden="true">
     <svg viewBox="0 0 1000 1000">
-      {paths.map((d, i) => (
-        <path key={i} d={d} />
-      ))}
+      <g>
+        {paths.map((d, i) => (
+          <path key={i} d={d} />
+        ))}
+      </g>
     </svg>
     </div>
   )
