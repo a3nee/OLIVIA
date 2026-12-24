@@ -17,6 +17,8 @@ export function claudeArgs(r: Pick<Request, 'model' | 'effort' | 'mode' | 'web'>
     '--setting-sources', '',
     '--strict-mcp-config',
     '--no-session-persistence',
+    // Sem isto o Claude pensa, mas não diz em quê.
+    '--settings', '{"showThinkingSummaries":true}',
   ]
   if (r.effort) args.push('--effort', r.effort)
   if (r.mode === 'chat') {
@@ -69,6 +71,7 @@ export const runClaude: Run = async function* (r) {
   writeFileSync(systemFile, system)
   try {
     let streamed = false
+    let thought = false
     const env: Record<string, string> = r.proxy ? { ANTHROPIC_BASE_URL: r.proxy } : {}
     const args = claudeArgs(r, systemFile)
     let input = prompt
@@ -94,6 +97,13 @@ export const runClaude: Run = async function* (r) {
         const ev = e.event
         if (ev.type === 'content_block_start' && ev.content_block.type === 'text' && streamed) {
           yield { type: 'delta', text: '\n\n' }
+        }
+        if (ev.type === 'content_block_start' && ev.content_block.type === 'thinking' && thought) {
+          yield { type: 'thinking', text: '\n\n' }
+        }
+        if (ev.type === 'content_block_delta' && ev.delta.type === 'thinking_delta' && ev.delta.thinking) {
+          thought = true
+          yield { type: 'thinking', text: ev.delta.thinking }
         }
         if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') {
           streamed = true

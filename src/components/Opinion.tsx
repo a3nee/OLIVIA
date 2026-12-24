@@ -4,6 +4,7 @@ import { stream } from '../api.ts'
 import { Dropdown } from './Dropdown.tsx'
 import { Icon } from './Icon.tsx'
 import { Markdown } from './Markdown.tsx'
+import { Working } from './Thinking.tsx'
 
 interface Props {
   conversationId: string
@@ -24,6 +25,8 @@ function other(models: Model[], label: string): string {
 export function Opinion({ conversationId, message, models, settings, onClose }: Props) {
   const [modelId, setModelId] = useState(() => other(models, message.modelLabel))
   const [text, setText] = useState('')
+  const [thinking, setThinking] = useState('')
+  const [since, setSince] = useState(Date.now)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const [copied, setCopied] = useState('')
@@ -36,10 +39,13 @@ export function Opinion({ conversationId, message, models, settings, onClose }: 
   useEffect(() => {
     const abort = new AbortController()
     setText('')
+    setThinking('')
+    setSince(Date.now())
     setError('')
     setBusy(true)
     stream(`conversations/${conversationId}/opinion`, { messageId: message.id, modelId }, abort.signal, (event: StreamEvent) => {
       if (event.type === 'delta') setText((t) => t + event.text)
+      if (event.type === 'thinking') setThinking((t) => t + event.text)
       if (event.type === 'error') setError(event.message)
     })
       .catch((e) => e.name !== 'AbortError' && setError(e.message))
@@ -92,11 +98,7 @@ export function Opinion({ conversationId, message, models, settings, onClose }: 
             <Markdown text={text} />
             {error && <p className="error">{error}</p>}
             {busy && (
-              <span className="typing" role="status" aria-label="A responder">
-                <i />
-                <i />
-                <i />
-              </span>
+              <Working since={since} phase={text ? 'write' : 'think'} thinking={text ? '' : thinking} />
             )}
           </div>
         </section>

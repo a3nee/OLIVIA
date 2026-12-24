@@ -22,6 +22,8 @@ import { candidatesFor, costOf, forVoice, route, type Choice } from './router.ts
 
 export const RUNNERS: Record<string, Run> = { 'claude-cli': runClaude, 'codex-cli': runCodex, 'antigravity-cli': runAntigravity, openai: runOpenAI }
 
+/** O pensamento guarda-se com a resposta: não pode crescer sem limite. */
+const MAX_THINKING = 20_000
 /** Pasta vazia onde os CLIs correm quando não há acesso a ficheiros. */
 const SANDBOX = join(DATA_DIR, 'sandbox')
 mkdirSync(SANDBOX, { recursive: true })
@@ -199,6 +201,9 @@ export async function send(
     let modelLabel = auto ? 'Auto' : choice!.model.label
     let effort: Effort | null = null
     const activity: string[] = []
+    let thinking = ''
+    let thoughtMs = 0
+    const started = Date.now()
     try {
       const history = messages.list(conversation.id)
       const turns = toTurns(history)
@@ -284,8 +289,18 @@ export async function send(
         let part = ''
         let acted = false
         try {
+          let fresh = true
           for await (const chunk of RUNNERS[provider.kind](request)) {
+            if (chunk.type === 'thinking') {
+              // Depois de agir, o que pensa a seguir fica noutro parágrafo.
+              const more = fresh && thinking ? `\n\n${chunk.text}` : chunk.text
+              fresh = false
+              thinking = (thinking + more).slice(0, MAX_THINKING)
+              emit({ type: 'thinking', text: more })
+              continue
+            }
             if (chunk.type === 'delta') {
+              thoughtMs ||= Date.now() - started
               if (!part && text) say('\n\n')
               part += chunk.text
               text += chunk.text
@@ -432,6 +447,8 @@ export async function send(
       content: visible,
       attachments: [],
       activity,
+      ...(thinking.trim() ? { thinking: thinking.trim() } : {}),
+      thoughtMs,
       saved,
       modelLabel,
       effort,

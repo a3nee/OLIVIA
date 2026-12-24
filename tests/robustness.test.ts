@@ -169,3 +169,17 @@ test('conversas estragadas: repõe a última cópia ao abrir', () => {
   assert.equal(db.prepare('SELECT count(*) AS n FROM conversations').get()!.n, 1)
   db.close()
 })
+
+test('o que o modelo pensou fica com a resposta, fora do texto e do histórico', async () => {
+  const seen = fake(async function* () {
+    yield { type: 'thinking', text: 'Vou ver.' }
+    yield { type: 'delta', text: 'Feito.' }
+  })
+  const c = conversation()
+  await ask(c)
+  const reply = messages.list(c.id).at(-1)!
+  assert.equal(reply.content, 'Feito.')
+  assert.equal(reply.thinking, 'Vou ver.')
+  await ask(c)
+  assert.ok(!JSON.stringify(seen.at(-1)!.turns).includes('Vou ver.'))
+})

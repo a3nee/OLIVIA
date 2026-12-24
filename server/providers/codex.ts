@@ -49,6 +49,7 @@ export function codexArgs(r: Pick<Request, 'model' | 'effort' | 'mode' | 'web' |
 export const runCodex: Run = async function* (r) {
   const prompt = `<instrucoes_do_sistema>\n${r.system}\n</instrucoes_do_sistema>\n\n${transcript(r.turns)}`
   let sent = false
+  let thought = false
   const files = (r.images ?? []).map((image) => {
     const { type, data } = parseImage(image)
     const file = join(tmpdir(), `olivia-${randomUUID()}.${type.split('/')[1]}`)
@@ -61,6 +62,9 @@ export const runCodex: Run = async function* (r) {
       if (e.type === 'item.completed' && item.type === 'agent_message') {
         yield { type: 'delta', text: (sent ? '\n\n' : '') + item.text }
         sent = true
+      } else if (e.type === 'item.completed' && item.type === 'reasoning' && item.text) {
+        yield { type: 'thinking', text: (thought ? '\n\n' : '') + item.text }
+        thought = true
       } else if (e.type === 'item.started' && item.type === 'command_execution') {
         // Tira o invólucro `"…powershell.exe" -Command "…"`.
         const command = String(item.command).replace(/^"?[^"]*?(?:powershell|pwsh)(?:\.exe)?"? -Command /i, '')

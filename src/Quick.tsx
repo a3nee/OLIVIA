@@ -4,6 +4,7 @@ import { AUTO, type Conversation } from '../shared/types.ts'
 import { api, stream } from './api.ts'
 import { Icon } from './components/Icon.tsx'
 import { Markdown } from './components/Markdown.tsx'
+import { Working } from './components/Thinking.tsx'
 
 const ACTIONS = [
   ['Corrigir', 'Corrige a ortografia, a gramática e a pontuação, sem mudar o sentido nem o tom.'],
@@ -19,6 +20,7 @@ export function Quick() {
   const [answer, setAnswer] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [since, setSince] = useState(0)
   const [conversation, setConversation] = useState('')
   const [permission, setPermission] = useState<{ id: string; detail: string } | null>(null)
   const [copied, setCopied] = useState(false)
@@ -54,6 +56,7 @@ export function Quick() {
     if (!request.trim() || busy) return
     const controller = (abort.current = new AbortController())
     setBusy(true)
+    setSince(Date.now())
     setError('')
     setAnswer('')
     setText('')
@@ -138,11 +141,7 @@ export function Quick() {
           )}
           {error && <p className="error">{error}</p>}
           {busy && !permission && (
-            <span className="typing" role="status" aria-label="A responder">
-              <i />
-              <i />
-              <i />
-            </span>
+            <Working since={since} phase={answer ? 'write' : 'think'} />
           )}
         </div>
       )}

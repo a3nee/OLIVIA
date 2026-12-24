@@ -1,18 +1,23 @@
 import { Generating } from './Generating.tsx'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { clock, dayLabel } from '../../shared/chatText.ts'
 import { AUTO, EFFORT_LABELS, type AppState, type Attachment, type Conversation, type Message, type Project } from '../../shared/types.ts'
 import { MEDIA_MODEL } from '../../shared/models.ts'
 import { api, stream } from '../api.ts'
 import type { Draft } from '../App.tsx'
+import { forgetDrafts, type Unsent } from '../drafts.ts'
 import { speak, stopSpeaking } from '../speech.ts'
 import { Composer } from './Composer.tsx'
 import { Dropdown } from './Dropdown.tsx'
+import { Find } from './Find.tsx'
 import { Icon } from './Icon.tsx'
 import { Markdown } from './Markdown.tsx'
 import { Opinion } from './Opinion.tsx'
+import { Quote } from './Quote.tsx'
 import { Rosette } from './Rosette.tsx'
 import { Preview, usePreview } from './Preview.tsx'
 import { Answer } from './Questions.tsx'
+import { Trace, Working } from './Thinking.tsx'
 
 /** Pedido feito por voz: o Chat envia-o e devolve a resposta (null se falhar). */
 export interface Spoken {
@@ -43,6 +48,11 @@ interface Live {
   text: string
   activity: string[]
   /** Formato da imagem que está a ser feita agora. */
+  thinking: string
+  thoughtMs: number
+  started: number
+  /** O último sinal do modelo: a pensar, a dar um passo ou a escrever. */
+  phase: 'think' | 'step' | 'write'
   generating?: string | null
   generatingCount?: number
   route?: string
@@ -66,6 +76,18 @@ const TOOL_LABELS: Record<string, string> = {
 
 const running = new Map<string, Live>()
 let notify = () => {}
+/** O que se escreveu com uma resposta a meio: segue sozinho quando ela acabar. */
+const queued = new Map<string, Unsent[]>()
+/** A conversa à vista. Fora do componente: a resposta pode acabar já noutra montagem do ecrã. */
+const screen: { id: string | null; set: React.Dispatch<React.SetStateAction<Message[]>> } = { id: null, set: () => {} }
+
+const ADJUST = [
+  { value: 'Dá-me a mesma resposta, mais curta.', label: 'Mais curta' },
+  { value: 'Explica o mesmo com palavras mais simples.', label: 'Mais simples' },
+  { value: 'Desenvolve melhor a resposta, com mais detalhe.', label: 'Mais detalhe' },
+  { value: 'Dá-me exemplos concretos disso.', label: 'Com exemplos' },
+  { value: 'Põe isso numa tabela.', label: 'Numa tabela' },
+]
 
 const hideMemoryTags = (text: string) => text.replace(/<memoria>[\s\S]*?(<\/memoria>|$)|<(m(e(m(o(r(ia?)?)?)?)?)?)?$/gi, '')
 
@@ -82,10 +104,13 @@ export function Chat(props: Props) {
   const [next, setNext] = useState<string[]>([])
   const end = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  const top = useRef(0)
   // Longe do fim: mostra o botão para lá voltar.
   const [away, setAway] = useState(false)
-  const current = useRef(conversationId)
-  current.current = conversationId
+  const list = useRef<HTMLDivElement>(null)
+  const [finding, setFinding] = useState(false)
+  screen.id = conversationId
+  screen.set = setMessages
 
   const conversation = state.conversations.find((c) => c.id === conversationId)
   const settings = conversation ?? draft
@@ -103,7 +128,7 @@ export function Chat(props: Props) {
 
   const load = (id: string) =>
     api<Message[]>(`conversations/${id}`).then(
-      (list) => current.current === id && setMessages(list),
+      (list) => screen.id === id && screen.set(list),
       (e) => props.onError(e.message),
     )
 
@@ -114,8 +139,10 @@ export function Chat(props: Props) {
     setSpeaking('')
     setComparing(null)
     setShowPreview(false)
+    setFinding(false)
     stopSpeaking()
     follow.current = true
+    top.current = 0
     setAway(false)
     if (conversationId) void load(conversationId)
   }, [conversationId])
@@ -123,6 +150,29 @@ export function Chat(props: Props) {
   useEffect(() => {
     if (follow.current) end.current?.scrollIntoView({ block: 'end' })
   })
+
+  // As conversas apagadas levam os rascunhos com elas.
+  useEffect(() => {
+    const ids = new Set(state.conversations.map((c) => c.id))
+    if (ids.size) forgetDrafts((id) => id === 'novo' || ids.has(id))
+  }, [state.conversations.length])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f' || !messages.length) return
+      e.preventDefault()
+      setFinding(true)
+      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.find input')?.select())
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [messages.length > 0])
+
+  const setQueue = (id: string, items: Unsent[]) => {
+    if (items.length) queued.set(id, items)
+    else queued.delete(id)
+    notify()
+  }
 
   const change = async (patch: Partial<Draft>) => {
     if (patch.modelId) localStorage.setItem('model', patch.modelId)
@@ -136,35 +186,49 @@ export function Chat(props: Props) {
     }
   }
 
-  const send = async (content: string, attachments: Attachment[], replaceFrom?: string, once?: string, voice?: boolean, onText?: (text: string) => void) => {
+  const send = async (content: string, attachments: Attachment[], replaceFrom?: string, once?: string, voice?: boolean, onText?: (text: string) => void, into?: string): Promise<string | null> => {
     let answer: string | null = null
+    let clean = false
     if (!modelId || !enabled.length) {
       props.onError('Ativa pelo menos um modelo nas definições.')
       return answer
     }
     props.onError('')
-    follow.current = true
-    let id = conversationId
+    let id = into ?? conversationId
+    // Fora do try: o finally daria por acabada a resposta que ainda está a correr.
+    if (id && running.has(id)) {
+      if (!voice && !replaceFrom) setQueue(id, [...(queued.get(id) ?? []), { text: content, files: attachments }])
+      return answer
+    }
+    if (!id || id === screen.id) follow.current = true
     try {
       if (!id) {
         const created = await api<Conversation>('conversations', 'POST', { ...draft, modelId })
         id = created.id
-        current.current = id
+        screen.id = id
         props.onConversation(created)
         props.onCreated(id)
       }
-      if (running.has(id)) return answer
       setNext([])
-      const entry: Live = { text: '', activity: [], permissions: [], abort: new AbortController() }
+      const entry: Live = { text: '', thinking: '', thoughtMs: 0, started: Date.now(), phase: 'think', activity: [], permissions: [], abort: new AbortController() }
       running.set(id, entry)
       if (replaceFrom) setMessages((list) => list.slice(0, list.findIndex((m) => m.id === replaceFrom)))
       notify()
       await stream(`conversations/${id}/send`, { content, attachments, replaceFrom, modelId: once, voice }, entry.abort.signal, (event) => {
         if (event.type === 'delta') {
           entry.text += event.text
+          entry.thoughtMs ||= Date.now() - entry.started
+          entry.phase = 'write'
           onText?.(entry.text)
         }
-        if (event.type === 'activity') entry.activity.push(event.text)
+        if (event.type === 'thinking') {
+          entry.thinking += event.text
+          entry.phase = 'think'
+        }
+        if (event.type === 'activity') {
+          entry.activity.push(event.text)
+          entry.phase = 'step'
+        }
         if (event.type === 'permission') {
           if (entry.allowAll) void api(`permissions/${event.id}`, 'POST', { allow: true })
           else {
@@ -179,17 +243,18 @@ export function Chat(props: Props) {
         if (event.type === 'generating') (entry.generating = event.shape), (entry.generatingCount = event.count ?? 1)
         if (event.type === 'project') props.onProject(event.project)
         if (event.type === 'user') {
-          if (current.current === id) setMessages((list) => [...list.filter((m) => m.id !== event.message.id), event.message])
+          if (screen.id === id) screen.set((list) => [...list.filter((m) => m.id !== event.message.id), event.message])
         }
         if (event.type === 'done') {
           running.delete(id!)
           answer = event.message.content || null
+          clean = Boolean(answer) && !event.message.error
           // Avisa quando a resposta chega e a app não está à frente.
           if (window.olivia && !document.hasFocus()) {
             new Notification('OLIVIA', { body: event.message.content.slice(0, 140) || event.message.error, silent: true })
           }
           props.onConversation(event.conversation)
-          if (current.current === id) setMessages((list) => [...list.filter((m) => m.id !== event.message.id), event.message])
+          if (screen.id === id) screen.set((list) => [...list.filter((m) => m.id !== event.message.id), event.message])
         }
         notify()
       })
@@ -201,14 +266,21 @@ export function Chat(props: Props) {
         running.delete(id)
         notify()
         // O servidor guarda a resposta parcial depois de a ligação fechar.
-        if (aborted) setTimeout(() => current.current === id && load(id!), 600)
+        if (aborted) setTimeout(() => screen.id === id && load(id!), 600)
       }
     }
+    // O que ficou à espera segue agora; se a resposta falhou ou foi parada, decide a pessoa.
+    const waiting = id ? queued.get(id) : undefined
+    if (id && clean && waiting?.length) {
+      setQueue(id, waiting.slice(1))
+      void send(waiting[0].text, waiting[0].files, undefined, undefined, undefined, undefined, id)
+      return answer
+    }
     // Perguntas seguintes, se estiverem ligadas e a resposta tiver chegado.
-    if (id && answer && !voice && state.settings.suggestions && current.current === id) {
+    if (id && answer && !voice && state.settings.suggestions && screen.id === id) {
       const asked = id
       api<{ questions: string[] }>(`conversations/${asked}/followups`, 'POST')
-        .then((r) => current.current === asked && !running.has(asked) && setNext(r.questions))
+        .then((r) => screen.id === asked && !running.has(asked) && setNext(r.questions))
         .catch(() => {})
     }
     return answer
@@ -261,6 +333,15 @@ export function Chat(props: Props) {
   const greeting = hour < 6 || hour >= 20 ? 'Boa noite' : hour < 13 ? 'Bom dia' : 'Boa tarde'
   const empty = !messages.length && !live
   const isPrivate = Boolean(settings.private)
+  const waiting = (conversationId && queued.get(conversationId)) || []
+  const lastAsked = messages.findLast((m) => m.role === 'user')
+  const copy = (m: Message) => {
+    void navigator.clipboard.writeText(m.content)
+    setCopied(m.id)
+    setTimeout(() => setCopied(''), 1500)
+  }
+  // Os blocos de ação e de memória são para a app, não para ler.
+  const written = live ? hideMemoryTags(live.text).replace(/```acao[\s\S]*?(```|$)/g, '').trim() : ''
   // Estimativa (≈ 4 letras por token): os modelos por subscrição não dizem quanto gastaram.
   const tokens = Math.round(messages.reduce((n, m) => n + m.content.length + m.attachments.reduce((a, x) => a + x.text.length, 0), 0) / 4)
 
@@ -276,6 +357,11 @@ export function Chat(props: Props) {
           <small className="tally" title="Estimativa do tamanho desta conversa (cerca de 4 letras por token)">
             ≈ {tokens >= 1000 ? `${(tokens / 1000).toLocaleString('pt-PT', { maximumFractionDigits: 1 })} mil` : tokens} tokens
           </small>
+        )}
+        {messages.length > 0 && (
+          <button className={finding ? 'ghost on' : 'ghost'} onClick={() => setFinding(!finding)} title="Procurar nesta conversa (Ctrl+F)" aria-label="Procurar nesta conversa" aria-pressed={finding}>
+            <Icon name="search" />
+          </button>
         )}
         {notice && <small className="notice">{notice}</small>}
         <button
@@ -304,12 +390,19 @@ export function Chat(props: Props) {
         )}
       </header>
 
+      {finding && <Find root={list} version={messages.length} onMove={() => (follow.current = false)} onClose={() => setFinding(false)} />}
+      <Quote root={list} />
       <div
+        ref={list}
         className="messages"
         onScroll={(e) => {
           const el = e.currentTarget
-          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-          setAway(!follow.current)
+          const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          // Só deixa de seguir quem sobe: a descida suave também passa por posições longe do fim.
+          if (near) follow.current = true
+          else if (el.scrollTop < top.current) follow.current = false
+          top.current = el.scrollTop
+          setAway(!near && !follow.current)
         }}
       >
         {empty && (
@@ -325,11 +418,25 @@ export function Chat(props: Props) {
         )}
 
         {messages.map((m, i) => (
-          <article key={m.id} className={m.role}>
+          <Fragment key={m.id}>
+          {(i === 0 || dayLabel(m.createdAt) !== dayLabel(messages[i - 1].createdAt)) && (
+            <div className="day">
+              <span>{dayLabel(m.createdAt)}</span>
+            </div>
+          )}
+          <article className={m.role}>
             {m.role === 'user' ? (
               editing?.id === m.id ? (
                 <div className="editor">
-                  <textarea autoFocus value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })} />
+                  <textarea autoFocus value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setEditing(null)
+                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && editing.text.trim()) {
+                        setEditing(null)
+                        void send(editing.text, m.attachments, m.id)
+                      }
+                    }}
+                  />
                   <div>
                     <button onClick={() => setEditing(null)}>Cancelar</button>
                     <button
@@ -357,16 +464,23 @@ export function Chat(props: Props) {
                     )}
                     <p>{m.content}</p>
                   </div>
-                  {!live && (
-                    <button className="edit" onClick={() => setEditing({ id: m.id, text: m.content })}>
-                      Editar
+                  <div className="meta">
+                    <time dateTime={new Date(m.createdAt).toISOString()}>{clock(m.createdAt)}</time>
+                    <button className="link" title={copied === m.id ? 'Copiado' : 'Copiar'} aria-label="Copiar" onClick={() => copy(m)}>
+                      <Icon name={copied === m.id ? 'check' : 'copy'} />
                     </button>
-                  )}
+                    {!live && (
+                      <button className="link" title="Editar e enviar outra vez" aria-label="Editar" onClick={() => setEditing({ id: m.id, text: m.content })}>
+                        <Icon name="edit" />
+                      </button>
+                    )}
+                  </div>
                 </>
               )
             ) : (
               <>
                 <Who label={m.modelLabel} effort={m.effort} />
+                <Trace thinking={m.thinking} thoughtMs={m.thoughtMs} steps={m.activity} />
                 <Answer.Provider value={i === messages.length - 1 && !live ? (text) => void send(text, []) : null}>
                   <Markdown text={m.content} />
                 </Answer.Provider>
@@ -386,11 +500,7 @@ export function Chat(props: Props) {
                     className="link"
                     title={copied === m.id ? 'Copiado' : 'Copiar'}
                     aria-label="Copiar"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(m.content)
-                      setCopied(m.id)
-                      setTimeout(() => setCopied(''), 1500)
-                    }}
+                    onClick={() => copy(m)}
                   >
                     <Icon name={copied === m.id ? 'check' : 'copy'} />
                   </button>
@@ -415,6 +525,9 @@ export function Chat(props: Props) {
                         options={retryOptions}
                         onChange={regenerate}
                       />
+                      {m.content && (
+                        <Dropdown align="left" title="Pedir a resposta de outra forma" placeholder="Ajustar" value="" options={ADJUST} onChange={(text) => void send(text, [])} />
+                      )}
                     </>
                   )}
                   {!live && m.content && enabled.length > 1 && (
@@ -422,17 +535,23 @@ export function Chat(props: Props) {
                       <Icon name="columns" />
                     </button>
                   )}
+                  <time dateTime={new Date(m.createdAt).toISOString()}>{clock(m.createdAt)}</time>
                 </div>
               </>
             )}
           </article>
+          </Fragment>
         ))}
 
         {live && (
-          <article className="assistant">
+          <article className="assistant live">
             <Who label={live.route ?? ''} effort={null} />
-            <Steps list={live.activity} />
-            <Markdown text={hideMemoryTags(live.text).replace(/```acao[\s\S]*?(```|$)/g, '')} />
+            {written && (
+              <>
+                <Trace thinking={live.thinking} thoughtMs={live.thoughtMs} steps={live.activity} />
+                <Markdown text={written} />
+              </>
+            )}
             {live.generating && <Generating shape={live.generating} count={live.generatingCount} />}
             {live.permissions.map((p) => (
               <div key={p.id} className="card permission" role="alertdialog" aria-label="Pedido de autorização">
@@ -464,11 +583,14 @@ export function Chat(props: Props) {
               </div>
             ))}
             {!live.generating && (
-              <span className="typing" role="status" aria-label="A responder">
-                <i />
-                <i />
-                <i />
-              </span>
+              <Working
+                since={live.started}
+                phase={live.phase === 'write' && !written ? 'think' : live.phase}
+                last={live.activity.at(-1)}
+                waiting={live.permissions.length > 0}
+                thinking={written ? '' : live.thinking}
+                steps={written ? [] : live.activity}
+              />
             )}
           </article>
         )}
@@ -485,12 +607,39 @@ export function Chat(props: Props) {
       </div>
       {away && !empty && (
         <div className="to-end">
-          <button onClick={() => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })} title="Ir para o fim" aria-label="Ir para o fim">
-            <Icon name="down" />
+          <button className={live ? 'busy' : undefined} onClick={() => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })} title="Ir para o fim" aria-label="Ir para o fim">
+            {live && 'A responder'} <Icon name="down" />
           </button>
         </div>
       )}
 
+      {waiting.length > 0 && conversationId && (
+        <ul className="queue" aria-label="Mensagens à espera">
+          {waiting.map((w, i) => {
+            const rest = waiting.filter((_, j) => j !== i)
+            return (
+              <li key={i}>
+                <small>{live ? 'A seguir' : 'Por enviar'}</small>
+                <span>{w.text.trim() || w.files.map((f) => f.name).join(', ')}</span>
+                {!live && (
+                  <button
+                    className="ghost"
+                    onClick={() => {
+                      setQueue(conversationId, rest)
+                      void send(w.text, w.files)
+                    }}
+                  >
+                    Enviar
+                  </button>
+                )}
+                <button className="ghost" title="Tirar" aria-label="Tirar esta mensagem" onClick={() => setQueue(conversationId, rest)}>
+                  <Icon name="x" />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       <Composer
         key={conversationId ?? 'novo'}
         state={state}
@@ -499,7 +648,9 @@ export function Chat(props: Props) {
         modelId={modelId}
         busy={Boolean(live)}
         onChange={change}
+        draftId={conversationId ?? 'novo'}
         onSend={send}
+        onEditLast={lastAsked && !live ? () => setEditing({ id: lastAsked.id, text: lastAsked.content }) : undefined}
         onStop={() => live?.abort.abort()}
         onBackground={(content) => props.onBackground(content, modelId, settings.projectId)}
         onError={props.onError}
@@ -568,79 +719,6 @@ const IDEAS = [
   { icon: 'mail', title: 'Escrever um email', text: 'Ajuda-me a escrever um email sobre ' },
   { icon: 'bulb', title: 'Explicar um conceito', text: 'Explica-me ' },
 ] as const
-
-const STEP_LABELS: [RegExp, string][] = [
-  [/^Write (.*)/, 'A criar'],
-  [/^Edit (.*)/, 'A alterar'],
-  [/^Alterou (.*)/, 'Alterou'],
-  [/^Read (.*)/, 'A ler'],
-  [/^(?:Bash|PowerShell|Comando) (.*)/, 'A executar'],
-  [/^(?:Glob|Grep) (.*)/, 'A procurar'],
-  [/^(?:WebSearch|Pesquisa) (.*)/, 'A pesquisar'],
-  [/^WebFetch (.*)/, 'A abrir'],
-]
-
-/** As leituras não trazem texto: diz-se o que ela foi ver. */
-const READ_LABELS: Record<string, string> = {
-  'ecra.ver': 'Vi o ecrã',
-  'ecra.janela': 'Vi a janela',
-  'meteorologia.ver': 'Vi o tempo',
-  'janela.tempo': 'Vi o tempo',
-  'janela.agenda': 'Vi a agenda',
-  'janela.resumo': 'Preparei o resumo do dia',
-  'calendario.ver': 'Vi a agenda',
-  'email.listar': 'Vi os e-mails',
-  'email.ler': 'Li o e-mail',
-  'lembrete.listar': 'Vi os lembretes',
-  'rotina.listar': 'Vi as rotinas',
-  'vigia.listar': 'Vi o que estou a vigiar',
-  'vault.procurar': 'Procurei nas tuas notas',
-  'documentos.procurar': 'Procurei nos documentos',
-  'drive.procurar': 'Procurei no Drive',
-  'drive.ler': 'Li um ficheiro do Drive',
-  'wikipedia.procurar': 'Procurei na Wikipédia',
-  'copiado.ver': 'Li o que copiaste',
-  'skill.usar': 'Abri uma skill',
-  'pc.processos': 'Vi o que está a correr',
-  'pc.transferencias': 'Vi as Transferências',
-  'github.notificacoes': 'Vi o GitHub',
-  'notion.procurar': 'Procurei no Notion',
-}
-
-/** "Write C:\...\index.html" diz pouco: mostra-se "A criar index.html". */
-function step(raw: string) {
-  // Ações da OLIVIA: «✓ pc.abrir: Abri o Chrome.» → «Abri o Chrome»
-  const action = /^([✓✗]) ([a-z]+\.[a-z]+)(?:: ([\s\S]*))?$/.exec(raw)
-  if (action) {
-    const [, mark, name, text = ''] = action
-    const said = text.trim().replace(/\.$/, '')
-    if (mark === '✗') return `Não consegui: ${said || name}`
-    return said || READ_LABELS[name] || name
-  }
-  for (const [pattern, label] of STEP_LABELS) {
-    const found = pattern.exec(raw)?.[1]
-    if (found === undefined) continue
-    const short = /^(A criar|A alterar|Alterou|A ler)$/.test(label) ? found.split(/[\\/]/).pop() : found.slice(0, 90)
-    return `${label} ${short}`
-  }
-  return raw
-}
-
-/** Enquanto trabalha, os últimos passos ficam à vista. */
-function Steps({ list }: { list: string[] }) {
-  if (!list.length) return null
-  const shown = list.slice(-6)
-  return (
-    <ul className="steps" aria-live="polite">
-      {list.length > shown.length && <li className="more">mais {list.length - shown.length} passos antes</li>}
-      {shown.map((a, i) => (
-        <li key={list.length - shown.length + i} className={`${i === shown.length - 1 ? 'now' : 'done'} ${a.startsWith('✗') ? 'failed' : ''}`}>
-          {step(a)}
-        </li>
-      ))}
-    </ul>
-  )
-}
 
 /** Quem respondeu: «OLIVIA · Claude Sonnet · baixo», com um microfone se foi por voz. */
 function Who({ label, effort }: { label: string; effort: Message['effort'] }) {

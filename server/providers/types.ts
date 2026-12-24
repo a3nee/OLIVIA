@@ -25,7 +25,11 @@ export interface Request {
   proxy?: string
 }
 
-export type Chunk = { type: 'delta'; text: string } | { type: 'activity'; text: string }
+export type Chunk =
+  | { type: 'delta'; text: string }
+  | { type: 'activity'; text: string }
+  /** O que o modelo vai pensando antes de responder, quando o fornecedor o mostra. */
+  | { type: 'thinking'; text: string }
 
 export type Run = (request: Request) => AsyncGenerator<Chunk>
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AUTO, EFFORT_LABELS, worksOnFiles, type AppState, type Attachment, type Effort, type Mode, type Model } from '../../shared/types.ts'
 import type { Draft } from '../App.tsx'
+import { draftOf, keepDraft } from '../drafts.ts'
 import { useDictation } from '../dictation.ts'
 import { Transcript, Wave } from './Dictating.tsx'
 import { Dropdown, type Option } from './Dropdown.tsx'
@@ -34,7 +35,11 @@ interface Props {
   modelId: string
   busy: boolean
   onChange: (patch: Partial<Draft>) => void
+  /** A que conversa pertence o que se está a escrever. */
+  draftId: string
+  /** Com uma resposta a meio, a mensagem fica à espera dela. */
   onSend: (content: string, attachments: Attachment[]) => void
+  onEditLast?: () => void
   onStop: () => void
   onBackground: (content: string) => Promise<boolean>
   onError: (message: string) => void
@@ -47,9 +52,11 @@ const ACCESS: Option[] = [
   { value: 'full', label: 'Acesso total', hint: 'Faz tudo no PC sem perguntar' },
 ]
 
-export function Composer({ state, settings, models, modelId, busy, onChange, onSend, onStop, onBackground, onError }: Props) {
-  const [text, setText] = useState('')
-  const [files, setFiles] = useState<Attachment[]>([])
+export function Composer({ state, settings, models, modelId, busy, draftId, onChange, onSend, onEditLast, onStop, onBackground, onError }: Props) {
+  const [text, setText] = useState(() => draftOf(draftId).text)
+  const [files, setFiles] = useState<Attachment[]>(() => draftOf(draftId).files)
+  // O que ficou por enviar continua aqui quando se volta à conversa.
+  useEffect(() => keepDraft(draftId, { text, files }, Boolean(settings.private)), [draftId, text, files, settings.private])
   const area = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
@@ -92,8 +99,16 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
       setText((event as CustomEvent<string>).detail)
       area.current?.focus()
     }
+    const cite = (event: Event) => {
+      setText((now) => (now.trim() ? `${now.trimEnd()}\n\n` : '') + (event as CustomEvent<string>).detail)
+      area.current?.focus()
+    }
     window.addEventListener('olivia:prefill', fill)
-    return () => window.removeEventListener('olivia:prefill', fill)
+    window.addEventListener('olivia:quote', cite)
+    return () => {
+      window.removeEventListener('olivia:prefill', fill)
+      window.removeEventListener('olivia:quote', cite)
+    }
   }, [])
 
   // O que já estava escrito quando o ditado começou; o que se diz entra a seguir.
@@ -132,7 +147,7 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
   }, [voice])
 
   const submit = () => {
-    if (busy || dictating || (!text.trim() && !files.length)) return
+    if (dictating || (!text.trim() && !files.length)) return
     onSend(text, files)
     setText('')
     setFiles([])
@@ -180,12 +195,40 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
     if (skipped) onError(`Pasta anexada: ${found.length} ficheiros de texto. Ficaram de fora ${skipped} (binários, ocultos, dependências ou acima do limite).`)
   }
 
+  // Largar um ficheiro serve em qualquer ponto da janela, não só em cima da caixa.
+  const [dropping, setDropping] = useState(false)
+  const drop = useRef(attach)
+  drop.current = attach
+  useEffect(() => {
+    const over = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return
+      e.preventDefault()
+      setDropping(true)
+    }
+    const leave = (e: DragEvent) => !e.relatedTarget && setDropping(false)
+    const end = (e: DragEvent) => {
+      setDropping(false)
+      if (!e.dataTransfer?.files.length) return
+      e.preventDefault()
+      void drop.current(e.dataTransfer.files)
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('dragleave', leave)
+    window.addEventListener('drop', end)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('dragleave', leave)
+      window.removeEventListener('drop', end)
+    }
+  }, [])
+
   return (
-    <div
-      className="composer"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => (e.preventDefault(), void attach(e.dataTransfer.files))}
-    >
+    <div className={dropping ? 'composer dropping' : 'composer'}>
+      {dropping && (
+        <div className="drop-here">
+          <Icon name="clip" /> Larga aqui para anexar
+        </div>
+      )}
       {files.length > 0 && (
         <div>
           {files.map((f, i) => (
@@ -212,7 +255,7 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
         ref={area}
         hidden={dictating}
         autoFocus
-        placeholder="Escreve uma mensagem…"
+        placeholder={busy ? 'Escreve já a mensagem seguinte…' : 'Escreve uma mensagem…'}
         value={text}
         readOnly={dictating}
         rows={1}
@@ -237,6 +280,10 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
               return useCommand(Math.min(picked, matches.length - 1))
             }
             if (e.key === 'Escape') return setText('')
+          }
+          if (e.key === 'ArrowUp' && !text && !files.length && onEditLast) {
+            e.preventDefault()
+            return onEditLast()
           }
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
@@ -362,7 +409,7 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
           <Icon name={voice.state === 'recording' ? 'stop' : 'mic'} />
         </button>
 
-        {busy ? (
+        {busy && !text.trim() && !files.length ? (
           <button className="send" onClick={onStop} title="Parar (Esc)" aria-label="Parar">
             <Icon name="stop" />
           </button>
@@ -371,8 +418,8 @@ export function Composer({ state, settings, models, modelId, busy, onChange, onS
             className="send"
             onClick={submit}
             disabled={!modelId || (!text.trim() && !files.length)}
-            title="Enviar (Enter)"
-            aria-label="Enviar"
+            title={busy ? 'Enviar quando esta resposta acabar (Enter)' : 'Enviar (Enter)'}
+            aria-label={busy ? 'Enviar a seguir' : 'Enviar'}
           >
             <Icon name="up" />
           </button>

@@ -341,6 +341,10 @@ export interface Message {
   content: string
   attachments: Attachment[]
   activity: string[]
+  /** O que o modelo pensou, quando o fornecedor o mostra. */
+  thinking?: string
+  /** Quanto demorou até começar a escrever. */
+  thoughtMs?: number
   saved: string[]
   modelLabel: string
   effort: Effort | null
@@ -354,6 +358,7 @@ export type StreamEvent =
   | { type: 'route'; label: string }
   | { type: 'project'; project: Project }
   | { type: 'activity'; text: string }
+  | { type: 'thinking'; text: string }
   /** Uma imagem está a ser feita, com este formato; null quando acabou. */
   | { type: 'generating'; shape: string | null; count?: number }
   | { type: 'permission'; id: string; tool: string; detail: string }

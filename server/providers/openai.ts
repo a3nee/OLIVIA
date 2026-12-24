@@ -76,7 +76,11 @@ export const runOpenAI: Run = async function* (r) {
     if (data === '[DONE]') return
     const json = JSON.parse(data)
     if (json.error) throw new Error(json.error.message ?? 'Erro do fornecedor.')
-    const text = json.choices?.[0]?.delta?.content
+    const delta = json.choices?.[0]?.delta
+    // Cada fornecedor dá-lhe o seu nome (DeepSeek e NVIDIA; OpenRouter e Ollama).
+    const thought = delta?.reasoning_content ?? delta?.reasoning
+    if (typeof thought === 'string' && thought) yield { type: 'thinking', text: thought }
+    const text = delta?.content
     if (text) yield { type: 'delta', text }
   }
 }
