@@ -9,7 +9,6 @@ import { ProjectEditor } from './components/ProjectEditor.tsx'
 import { SettingsPanel, type SettingsTab } from './components/SettingsPanel.tsx'
 import { PluginsPanel } from './components/PluginsPanel.tsx'
 import { ArtifactsPanel } from './components/ArtifactsPanel.tsx'
-import { StudyPanel } from './components/StudyPanel.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { Today } from './components/Today.tsx'
 import { VoiceBar } from './components/VoiceBar.tsx'
@@ -21,7 +20,7 @@ import { Palette, type PaletteItem } from './components/Palette.tsx'
 import { TABS } from './components/SettingsPanel.tsx'
 import type { Notice } from '../shared/types.ts'
 
-export type View = { kind: 'today' } | { kind: 'study' } | { kind: 'chat'; id: string | null } | { kind: 'settings'; tab?: SettingsTab } | { kind: 'plugins' } | { kind: 'artifacts' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
+export type View = { kind: 'today' } | { kind: 'chat'; id: string | null } | { kind: 'settings'; tab?: SettingsTab } | { kind: 'plugins' } | { kind: 'artifacts' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
 
 /** Definições da próxima conversa, antes de ela existir. */
 export type Draft = Pick<Conversation, 'projectId' | 'modelId' | 'effort' | 'mode' | 'useMemory' | 'web' | 'private'>
@@ -173,7 +172,6 @@ export function App() {
         },
       },
       { label: 'Hoje', icon: 'sun', run: () => go({ kind: 'today' }) },
-      { label: 'Estudar', icon: 'book', run: () => go({ kind: 'study' }) },
       { label: 'Memória', icon: 'brain', run: () => go({ kind: 'memory' }) },
       { label: 'Plugins', icon: 'plug', run: () => go({ kind: 'plugins' }) },
       { label: 'Artifacts', icon: 'shapes', run: () => go({ kind: 'artifacts' }) },
@@ -283,7 +281,7 @@ export function App() {
           </div>
         ))}
         {view.kind === 'today' && (
-          <Today state={state} running={running} onAsk={prefill} onChat={(id) => go({ kind: 'chat', id })} onSettings={(tab) => go({ kind: 'settings', tab })} onError={setError} />
+          <Today state={state} running={running} onAsk={prefill} onSend={sendTo} onChat={(id) => go({ kind: 'chat', id })} onSettings={(tab) => go({ kind: 'settings', tab })} onError={setError} />
         )}
         {view.kind === 'chat' && (
           <Chat
@@ -329,7 +327,6 @@ export function App() {
             onError={setError}
           />
         )}
-        {view.kind === 'study' && <StudyPanel onSend={sendTo} onOpen={(id) => go({ kind: 'chat', id })} onError={setError} />}
         {view.kind === 'artifacts' && <ArtifactsPanel onAsk={prefill} onOpen={(id) => go({ kind: 'chat', id })} onError={setError} />}
         {view.kind === 'memory' && <MemoryPanel onError={setError} />}
         {view.kind === 'project' && (

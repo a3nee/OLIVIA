@@ -20,6 +20,7 @@ const READ_LABELS: Record<string, string> = {
   'janela.agenda': 'Vi a agenda',
   'janela.resumo': 'Preparei o resumo do dia',
   'calendario.ver': 'Vi a agenda',
+  'agenda.ver': 'Vi a agenda',
   'email.listar': 'Vi os e-mails',
   'email.ler': 'Li o e-mail',
   'lembrete.listar': 'Vi os lembretes',

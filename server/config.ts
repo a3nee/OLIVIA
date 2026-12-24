@@ -121,7 +121,7 @@ const defaultCommands = () => [
   { name: 'questionario', prompt: 'Faz-me um questionário para estudar, com correção no fim, sobre esta disciplina e matéria:' },
   { name: 'plano', prompt: 'Faz-me um plano de estudo, dia a dia, até à data do teste, repartindo a matéria. Se faltar a matéria ou a data, pergunta. Depois de eu aprovar, marca um lembrete por cada dia de estudo:' },
   { name: 'exercicio', prompt: 'Resolve passo a passo o exercício da imagem anexada, explicando cada passo para eu perceber e não só copiar:' },
-  { name: 'horario', prompt: 'Lê o horário escolar da imagem anexada e cria um lembrete que se repita nos dias úteis 15 minutos antes de cada aula, com a disciplina e a sala:' },
+  { name: 'horario', prompt: 'Lê o horário escolar da imagem anexada e guarda todas as aulas na minha agenda:' },
   { name: 'arrumar', prompt: 'Vê os ficheiros da minha pasta Transferências e propõe como arrumá-los em subpastas por tipo (faturas, imagens, instaladores…). Mostra-me o plano e só mexes depois de eu confirmar:' },
   { name: 'git', prompt: 'Vê o estado do repositório git deste projeto (git status e git diff), resume-me o que mudou, propõe uma mensagem de commit e só faz o commit depois de eu aprovar. Nunca faças push sem eu pedir:' },
   { name: 'correr', prompt: 'Corre este projeto (descobre como: package.json, README…), espera que arranque e, se houver erros, mostra-mos em português simples com a causa provável e a correção; só corriges depois de eu autorizar:' },
@@ -197,6 +197,8 @@ export function getSettings(): Settings {
     settings.commandsAdded.push(c.name)
     if (!settings.commands.some((x) => x.name === c.name)) settings.commands.push(c)
   }
+  // O /horario antigo só criava lembretes; quem não lhe mexeu recebe o que guarda na agenda.
+  for (const c of settings.commands) if (c.name === 'horario' && c.prompt.startsWith('Lê o horário escolar da imagem anexada e cria um lembrete que se repita')) c.prompt = defaultCommands().find((d) => d.name === 'horario')!.prompt
   settings.assistant = { ...assistantDefaults(), ...settings.assistant }
   const keys = readKeys()
   for (const p of settings.providers) p.hasKey = Boolean(keys[p.id])

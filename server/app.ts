@@ -5,13 +5,13 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { EFFORTS, type Conversation, type Project, type Settings, MODES } from '../shared/types.ts'
-import { artifactsFrom, studyFrom } from './artifacts.ts'
+import { artifactsFrom } from './artifacts.ts'
 import { assistantApi, startAssistant } from './assistant.ts'
 import { textFrom } from './documents.ts'
 import { grade } from './study.ts'
 import { host } from './host.ts'
 import { IMAGES } from './images.ts'
-import { finishLogin } from './google.ts'
+import { connected, finishLogin } from './google.ts'
 import { syncPhone } from './phone.ts'
 import { answerPermission, send } from './chat.ts'
 import { addSuggestedModels, ensureCopies, getKey, getSettings, recovered, saveSettings, setKey } from './config.ts'
@@ -25,6 +25,8 @@ import { followups, opinion, transform } from './aside.ts'
 import { previewUrl } from './preview.ts'
 import { runningTasks, startTask } from './tasks.ts'
 import { today } from './today.ts'
+import { agendaApi } from './agenda.ts'
+import { pluginOn } from './actions.ts'
 import { briefing } from './briefing.ts'
 import { azureSpeech, synthesize } from './tts.ts'
 import { findCli } from './providers/process.ts'
@@ -207,6 +209,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     return json(res, await briefing((new URL(req.url!, 'http://localhost').searchParams.get('local') ?? '').slice(0, 100)))
   }
 
+  if (resource === 'agenda') {
+    const input = method === 'GET' ? {} : await body(req)
+    const result = await agendaApi(method!, id ?? '', action ?? '', input, new URL(req.url!, 'http://localhost').searchParams, connected() && pluginOn('calendar'))
+    if (result) return json(res, result)
+  }
+
   if (resource === 'tasks') {
     if (method === 'GET') return json(res, runningTasks())
     if (method === 'POST') {
@@ -225,13 +233,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     return json(res, all.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200))
   }
 
-  if (resource === 'study') {
-    if (method === 'GET') {
-      const all = conversations.list().filter((c) => !c.private).flatMap((c) => studyFrom(c, messages.list(c.id)))
-      return json(res, all.sort((a, b) => b.createdAt - a.createdAt).slice(0, 100))
-    }
-    if (id === 'grade' && method === 'POST') return json(res, await grade((await body(req)).items))
-  }
+  if (resource === 'study' && id === 'grade' && method === 'POST') return json(res, await grade((await body(req)).items))
 
   // Um PDF ou Word anexado: o modelo recebe só o texto.
   if (resource === 'extract' && method === 'POST') {

@@ -144,6 +144,67 @@ export interface Reminder {
   repeat: Repeat
 }
 
+/** Uma aula do horário: repete-se todas as semanas. */
+export interface Lesson {
+  id: string
+  /** 0 = domingo */
+  day: number
+  /** HH:MM */
+  start: string
+  end: string
+  subject: string
+  place: string
+}
+
+/** Uma coisa com data marcada na agenda da OLIVIA. */
+export interface AgendaItem {
+  id: string
+  kind: 'teste' | 'trabalho' | 'evento'
+  title: string
+  subject: string
+  /** AAAA-MM-DD */
+  date: string
+  /** HH:MM; vazio se não se sabe a hora. */
+  start: string
+  end: string
+  place: string
+  /** O último aviso que já foi dado. */
+  warned?: 'vespera' | 'dia'
+}
+
+/** Dias seguidos sem aulas, com o primeiro e o último incluídos. */
+export interface Break {
+  id: string
+  from: string
+  to: string
+  name: string
+}
+
+export interface GoogleEvent {
+  /** null quando dura o dia inteiro. */
+  start: number | null
+  /** AAAA-MM-DD */
+  date: string
+  title: string
+  place: string
+}
+
+export interface Agenda {
+  lessons: Lesson[]
+  items: AgendaItem[]
+  breaks: Break[]
+  /** Os eventos do Google Calendar do período pedido; null se não estiver ligado. */
+  google: GoogleEvent[] | null
+}
+
+export interface DayEvent {
+  time: string
+  title: string
+  place: string
+  past: boolean
+  kind?: 'aula' | AgendaItem['kind']
+}
+
 export interface Routine {
   id: string
   name: string
@@ -206,7 +267,7 @@ export interface ForecastDay {
 /** Cartões que aparecem no canto do ecrã, por cima dos outros programas. */
 export type Card =
   | { kind: 'weather'; place: string; now: number; feels: number; code: number; min: number; max: number; rain: number; days: ForecastDay[] }
-  | { kind: 'agenda'; title: string; events: { time: string; title: string; place: string; past: boolean }[] }
+  | { kind: 'agenda'; title: string; events: DayEvent[] }
   | { kind: 'timer'; label: string; endsAt: number; seconds: number }
   | { kind: 'timers-cancel' }
   | { kind: 'note'; title: string; text: string }
@@ -237,7 +298,9 @@ export interface ForecastHour {
 export interface Briefing {
   googleConnected?: boolean
   weather: { place: string; now: number; feels: number; code: number; min: number; max: number; rain: number; days?: ForecastDay[]; hours?: ForecastHour[] } | null
-  events: { time: string; title: string; place: string; past: boolean }[] | null
+  events: DayEvent[] | null
+  /** Testes e trabalhos dos próximos dias, sem contar com hoje. */
+  exams?: { title: string; days: number; time: string }[]
   unread: number | null
   /** Os mais recentes por ler: quem enviou e o assunto. */
   mail?: { from: string; subject: string }[] | null
@@ -325,17 +388,6 @@ export interface Conversation {
   private?: boolean
   createdAt: number
   updatedAt: number
-}
-
-/** Um questionário ou um baralho de cartões que a OLIVIA fez. */
-export interface StudySet {
-  id: string
-  conversationId: string
-  kind: 'teste' | 'cartoes'
-  title: string
-  count: number
-  source: string
-  createdAt: number
 }
 
 export interface Attachment {

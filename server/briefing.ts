@@ -1,7 +1,9 @@
 /** O resumo do dia que aparece no topo do ecrã quando o PC arranca. */
 import type { Briefing } from '../shared/types.ts'
 import { EVENING } from '../shared/daySummary.ts'
+import { addDays, keyOf } from '../shared/agenda.ts'
 import { pluginOn } from './actions.ts'
+import { dayEvents, examsAhead, hasAgenda } from './agenda.ts'
 import { reminders, routines } from './db.ts'
 import * as google from './google.ts'
 import { weatherToday } from './services.ts'
@@ -37,17 +39,19 @@ export async function briefing(place: string, now = new Date()): Promise<Briefin
       .filter((r) => r.at >= from.getTime() && r.at < to.getTime())
       .sort((a, b) => a.at - b.at)
       .map((r) => ({ time: hm(r.at), text: r.text, ...(full && { id: r.id, at: r.at, repeat: r.repeat }) }))
-  const day = (start: number | null) => (start === null ? 'Dia inteiro' : hm(start))
+  const today = keyOf(now)
   return {
     googleConnected: linked,
     mail,
     weather,
-    events: events?.map((e) => ({ time: day(e.start), title: e.title, place: e.place, past: e.start !== null && e.start < now.getTime() })) ?? null,
+    // Sem Google e sem horário não se sabe se o dia está livre: fica por dizer.
+    events: events || hasAgenda() ? dayEvents(today, events ?? [], now) : null,
+    exams: examsAhead(now),
     unread,
     reminders: remindersIn(start, end, true),
     // As rotinas repetem-se; de amanhã só interessa o que é próprio desse dia.
     ...(evening && {
-      tomorrow: [...(later ?? []).map((e) => ({ time: day(e.start), text: e.title })), ...remindersIn(after.start, after.end)].sort((a, b) => a.time.localeCompare(b.time)),
+      tomorrow: [...dayEvents(addDays(today, 1), later ?? [], now).map((e) => ({ time: e.time, text: e.title })), ...remindersIn(after.start, after.end)].sort((a, b) => a.time.localeCompare(b.time)),
     }),
     routines: routines
       .list()

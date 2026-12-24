@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
-import type { Conversation, LogEntry, Message, Project, Reminder, Routine, Watch, WeekUsage } from '../shared/types.ts'
+import type { AgendaItem, Break, Conversation, Lesson, LogEntry, Message, Project, Reminder, Routine, Watch, WeekUsage } from '../shared/types.ts'
 import { DATA_DIR, recovered, setAside } from './config.ts'
 
 const FILE = join(DATA_DIR, 'olivia.db')
@@ -23,6 +23,9 @@ const SCHEMA = `
   );
   CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS routines (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS lessons (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS agenda (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS breaks (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS watches (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS actionlog (seq INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
@@ -86,7 +89,7 @@ export async function backupDaily(now = new Date()): Promise<boolean> {
   return true
 }
 
-type Table = 'projects' | 'conversations' | 'reminders' | 'routines' | 'watches' | 'seen' | 'summaries'
+type Table = 'lessons' | 'agenda' | 'breaks' | 'projects' | 'conversations' | 'reminders' | 'routines' | 'watches' | 'seen' | 'summaries'
 
 function all<T>(table: Table): T[] {
   return db.prepare(`SELECT data FROM ${table}`).all().map((r) => JSON.parse(r.data as string) as T)
@@ -141,6 +144,23 @@ export const reminders = {
   ...store<Reminder>('reminders'),
   list: () => all<Reminder>('reminders').sort((a, b) => a.at - b.at),
 }
+export const lessons = {
+  ...store<Lesson>('lessons'),
+  /** Troca o horário todo de uma vez: ou fica o novo inteiro, ou o antigo. */
+  replace(next: Lesson[]) {
+    db.exec('BEGIN')
+    try {
+      db.exec('DELETE FROM lessons')
+      for (const lesson of next) put('lessons', lesson)
+      db.exec('COMMIT')
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
+  },
+}
+export const agendaItems = store<AgendaItem>('agenda')
+export const breaks = store<Break>('breaks')
 export const routines = store<Routine>('routines')
 export const watches = store<Watch>('watches')
 /** O início resumido de cada conversa longa, até à mensagem `upTo` (inclusive). */

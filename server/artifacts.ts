@@ -1,6 +1,6 @@
 /** O que a OLIVIA já criou nas conversas: páginas, código e imagens. */
 import { parseCards, parseQuiz } from '../shared/study.ts'
-import type { Artifact, Conversation, Message, StudySet } from '../shared/types.ts'
+import type { Artifact, Conversation, Message } from '../shared/types.ts'
 
 const CODE = /^```([\w+#.-]*)[^\n]*\n([\s\S]*?)^```/gm
 const IMAGE = /!\[[^\]]*\]\((\/api\/images\/[\w-]+\.(?:jpg|png))\)/g
@@ -32,25 +32,6 @@ export function artifactsFrom(conversation: Pick<Conversation, 'id' | 'title'>, 
     }
     for (const [, address] of m.content.matchAll(IMAGE)) {
       found.push({ ...base, id: `${m.id}-${n++}`, kind: 'imagem', language: '', content: address, title: title('', 'Imagem', request) })
-    }
-  }
-  return found
-}
-
-/** Os questionários e cartões já feitos, para voltar a estudar. */
-export function studyFrom(conversation: Pick<Conversation, 'id' | 'title'>, messages: Message[]): StudySet[] {
-  const found: StudySet[] = []
-  for (const m of messages) {
-    if (m.role !== 'assistant') continue
-    let n = 0
-    for (const [, tag, source] of m.content.matchAll(CODE)) {
-      const quiz = tag === 'teste' ? parseQuiz(source) : null
-      const count = quiz ? quiz.perguntas.length : tag === 'cartoes' ? parseCards(source).length : 0
-      if (!count) continue
-      found.push({
-        id: `${m.id}-${n++}`, conversationId: conversation.id, kind: quiz ? 'teste' : 'cartoes',
-        title: quiz?.titulo || conversation.title, count, source, createdAt: m.createdAt,
-      })
     }
   }
   return found

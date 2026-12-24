@@ -2,6 +2,8 @@
  * E-mail (Gmail) e calendário. A pessoa cria um cliente OAuth «aplicação para
  * computador» na Google Cloud e cola o ID e o segredo nas Definições.
  */
+import { keyOf } from '../shared/agenda.ts'
+import type { GoogleEvent } from '../shared/types.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { getKey, getSettings, setKey } from './config.ts'
 
@@ -181,11 +183,12 @@ export async function listEvents(from: Date, to: Date) {
 }
 
 /** Os eventos de um período, em partes, para o resumo do dia. */
-export async function eventItems(from: Date, to: Date) {
-  const query = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '20' })
+export async function eventItems(from: Date, to: Date, max = 20): Promise<GoogleEvent[]> {
+  const query = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: String(max) })
   const { items = [] } = await call(`${EVENTS}?${query}`)
   return (items as any[]).map((e) => ({
     start: e.start?.dateTime ? new Date(e.start.dateTime).getTime() : null,
+    date: e.start?.dateTime ? keyOf(new Date(e.start.dateTime)) : String(e.start?.date ?? ''),
     title: String(e.summary ?? '(sem título)'),
     place: String(e.location ?? ''),
   }))

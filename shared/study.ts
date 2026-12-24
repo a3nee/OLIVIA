@@ -98,26 +98,3 @@ export function check(q: Question, given: string[]): Verdict | null {
   if (q.tipo === 'curta') return q.certas.some((c) => same(c, answers[0])) ? { certa: true } : null
   return { certa: answers.length === q.certas.length && answers.every((a) => q.certas.includes(a)) }
 }
-
-export interface StudyRequest {
-  kind: 'teste' | 'cartoes'
-  subject: string
-  year: string
-  matter: string
-  count: number
-  level: string
-  written: boolean
-  files: number
-}
-
-/** O pedido, como fica escrito na conversa. */
-export function studyPrompt(r: StudyRequest): string {
-  const name = r.kind === 'teste' ? 'Questionário' : 'Cartões de estudo'
-  const about = [r.subject.trim() || 'a matéria em baixo', r.year.trim() && `(${r.year.trim()})`].filter(Boolean).join(' ')
-  const how =
-    r.kind === 'teste'
-      ? `Faz ${r.count} perguntas de dificuldade ${r.level}, ${r.written ? 'misturando escolha múltipla, verdadeiro ou falso e resposta escrita' : 'só de escolha múltipla e verdadeiro ou falso'}.`
-      : `Faz ${r.count} cartões de dificuldade ${r.level}.`
-  const source = [r.matter.trim() && `Matéria:\n${r.matter.trim()}`, r.files > 0 && (r.matter.trim() ? 'Usa também o que anexei.' : 'A matéria está no que anexei.')].filter(Boolean).join('\n\n')
-  return [`${name} sobre ${about}`, how, source].filter(Boolean).join('\n\n')
-}

@@ -1,4 +1,5 @@
-import type { Briefing as Data } from './types.ts'
+import { inDays } from './agenda.ts'
+import type { Briefing as Data, DayEvent } from './types.ts'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const two = (n: number) => String(n).padStart(2, '0')
@@ -11,6 +12,8 @@ export interface Moment {
   text: string
   note: string
   kind: 'evento' | 'lembrete' | 'rotina'
+  /** Nos eventos da agenda da OLIVIA: aula, teste, trabalho. */
+  tag?: DayEvent['kind']
   past: boolean
   /** Só nos lembretes que se podem dar por feitos aqui. */
   id?: string
@@ -22,7 +25,7 @@ export const clockOf = (date: Date) => `${two(date.getHours())}:${two(date.getMi
 /** Agenda, lembretes e rotinas numa só linha do tempo; o que dura o dia inteiro vem primeiro. */
 export function timeline(data: Data, clock: string): Moment[] {
   return [
-    ...(data.events ?? []).map((e): Moment => ({ time: e.time, text: e.title, note: e.place, kind: 'evento', past: e.past || (e.time !== ALL_DAY && e.time < clock) })),
+    ...(data.events ?? []).map((e): Moment => ({ time: e.time, text: e.title, note: e.place, kind: 'evento', tag: e.kind, past: e.past || (e.time !== ALL_DAY && e.time < clock) })),
     ...data.reminders.map((r): Moment => ({ time: r.time, text: r.text, note: '', kind: 'lembrete', past: false, ...(!r.repeat && { id: r.id, at: r.at }) })),
     ...data.routines.map((r): Moment => ({ time: r.time, text: r.text, note: '', kind: 'rotina', past: r.time < clock })),
   ].sort((a, b) => (a.time === ALL_DAY ? 0 : 1) - (b.time === ALL_DAY ? 0 : 1) || a.time.localeCompare(b.time))
@@ -59,13 +62,18 @@ export function summarize(data: Data, hour: number, minute = 0) {
   if (data.events) {
     const next = data.events.find((e) => !e.past && e.time !== ALL_DAY)
     const left = data.events.filter((e) => !e.past).length
+    const lessons = data.events.filter((e) => !e.past && e.kind === 'aula').length
+    // Um teste diz-se sempre pelo nome, antes de tudo o resto.
+    for (const e of data.events) if (!e.past && (e.kind === 'teste' || e.kind === 'trabalho')) parts.push(`Hoje tens ${e.title.replace(/^Teste/, 'teste').replace(/^Trabalho/, 'trabalho')}${e.time === ALL_DAY ? '' : ` às ${e.time}`}.`)
     if (!data.events.length) parts.push('Tens a agenda livre hoje.')
-    else if (!left) parts.push('Os compromissos de hoje já passaram.')
+    else if (!left) parts.push(data.events.every((e) => e.kind === 'aula') ? 'As aulas de hoje já acabaram.' : 'Os compromissos de hoje já passaram.')
+    else if (lessons === left) parts.push(`Tens ${plural(lessons, 'aula', 'aulas')} hoje, ${lessons === 1 ? '' : 'a próxima '}às ${next!.time}: ${next!.title}.`)
     else parts.push(`Tens ${plural(left, 'compromisso', 'compromissos')} hoje${next ? `, o próximo às ${next.time}: ${next.title}` : ''}.`)
   }
   // Uma rotina cuja hora já passou não está por fazer.
   const todo = timeline(data, `${two(hour)}:${two(minute)}`).filter((m) => m.kind !== 'evento' && !m.past).length
   if (todo) parts.push(`Há ${plural(todo, 'coisa', 'coisas')} para fazer.`)
+  for (const e of (data.exams ?? []).filter((e) => e.days <= 3)) parts.push(`${e.title} é ${inDays(e.days)}.`)
   const first = data.tomorrow?.find((t) => t.time !== ALL_DAY)
   if (first) parts.push(`Amanhã começas às ${first.time}: ${first.text}.`)
   if (data.weather) parts.push(weatherLine(data.weather, hour))

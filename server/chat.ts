@@ -40,6 +40,9 @@ const PERMISSION_TITLES: Record<string, string> = {
   'email.enviar': 'Enviar este e-mail?',
   'calendario.criar': 'Criar este evento?',
   'rotina.criar': 'Criar esta rotina?',
+  'horario.guardar': 'O horário está certo?',
+  'agenda.criar': 'Guardar na agenda?',
+  'agenda.apagar': 'Tirar da agenda?',
   'projeto.criar': 'Criar este projeto?',
   'memoria.esquecer': 'Esquecer isto?',
 }
@@ -57,7 +60,7 @@ function askPermission(emit: (event: StreamEvent) => void, signal: AbortSignal) 
       const refuse = () => answer(false)
       pending.set(id, answer)
       signal.addEventListener('abort', refuse)
-      emit({ type: 'permission', id, tool, detail: detail.slice(0, 2000) })
+      emit({ type: 'permission', id, tool, detail: detail.slice(0, 6000) })
       // Quem está noutra janela autoriza no canto do ecrã.
       host.showCard?.({ kind: 'permission', id, title: PERMISSION_TITLES[tool] ?? `Autorizar «${tool}»?`, detail: detail.slice(0, 1200) })
     })

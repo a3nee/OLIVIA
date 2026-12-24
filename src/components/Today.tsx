@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
-import type { AppState, Briefing } from '../../shared/types.ts'
+import type { AppState, Attachment, Briefing } from '../../shared/types.ts'
 import { ALL_DAY, clockOf, nextOf, readReminder, timeline, until, weatherLine, type Moment } from '../../shared/daySummary.ts'
 import { api } from '../api.ts'
 import { sky, SkyIcon } from '../sky.tsx'
+import { Agenda } from './Agenda.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
   /** Abre uma conversa nova com este pedido já escrito. */
   onAsk: (text: string) => void
   onSettings: (tab: 'contas' | 'assistente') => void
+  /** Envia já um pedido, com ficheiros, numa conversa nova. */
+  onSend: (text: string, files: Attachment[]) => void
   onError: (message: string) => void
 }
 
@@ -45,7 +48,7 @@ function NewReminder({ now, save }: { now: Date; save: (text: string, at: Date) 
 }
 
 /** O ecrã Hoje: o que vem a seguir, pedidos prontos, a linha do tempo, o tempo, o e-mail e onde ficaste. */
-export function Today({ state, running, onChat, onAsk, onSettings, onError }: Props) {
+export function Today({ state, running, onChat, onAsk, onSettings, onSend, onError }: Props) {
   const [place, setPlace] = useState(() => localStorage.getItem('place') ?? '')
   const [typed, setTyped] = useState('')
   const [editingPlace, setEditingPlace] = useState(false)
@@ -177,7 +180,7 @@ export function Today({ state, running, onChat, onAsk, onSettings, onError }: Pr
           <section className="t-block">
             <h3>O teu dia</h3>
             {!data && <div className="t-wait tall" />}
-            {data && !data.googleConnected && (
+            {data && !data.googleConnected && !data.events && (
               <p className="t-hint">
                 <button className="link" onClick={() => onSettings('contas')}>
                   Liga a conta Google
@@ -213,7 +216,7 @@ export function Today({ state, running, onChat, onAsk, onSettings, onError }: Pr
                         Feito
                       </button>
                     ) : (
-                      t.kind !== 'evento' && <em>{t.kind}</em>
+                      (t.kind !== 'evento' || t.tag === 'teste' || t.tag === 'trabalho') && <em className={t.tag}>{t.tag ?? t.kind}</em>
                     )}
                   </li>
                   </Fragment>
@@ -343,6 +346,8 @@ export function Today({ state, running, onChat, onAsk, onSettings, onError }: Pr
             )}
           </div>
         </div>
+
+        <Agenda onSend={onSend} onAsk={onAsk} onChange={load} onError={onError} />
 
         {recent.length > 0 && (
           <section className="t-continue">

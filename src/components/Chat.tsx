@@ -81,7 +81,31 @@ const TOOL_LABELS: Record<string, string> = {
   Grep: 'Procurar dentro de ficheiros',
   WebFetch: 'Abrir esta página',
   WebSearch: 'Pesquisar na web',
+  'horario.guardar': 'O horário está certo',
+  'horario.pausa': 'Marcar estes dias sem aulas',
+  'agenda.criar': 'Guardar isto na agenda',
+  'agenda.mudar': 'Mudar isto na agenda',
+  'agenda.apagar': 'Tirar isto da agenda',
 }
+
+/** O horário lido, um dia por coluna, para se comparar com o original. */
+const Timetable = ({ text }: { text: string }) => (
+  <div className="timetable">
+    {text.split('\n\n').map((day) => {
+      const [name, ...rows] = day.split('\n')
+      return (
+        <div key={name}>
+          <b>{name}</b>
+          {rows.map((row, i) => (
+            <p key={i}>
+              <time>{row.slice(0, 11)}</time> {row.slice(12)}
+            </p>
+          ))}
+        </div>
+      )
+    })}
+  </div>
+)
 
 const running = new Map<string, Live>()
 let notify = () => {}
@@ -591,12 +615,12 @@ export function Chat(props: Props) {
                 ) : (
                   <>
                     <strong>{TOOL_LABELS[p.tool] ?? `Usar ${p.tool}`}?</strong>
-                    <pre>{p.detail}</pre>
+                    {p.tool === 'horario.guardar' ? <Timetable text={p.detail} /> : <pre>{p.detail}</pre>}
                     <div className="row">
                       <button className="primary" onClick={() => decide(live, p.id, true)}>
-                        Permitir
+                        {p.tool === 'horario.guardar' ? 'Está certo, guardar' : 'Permitir'}
                       </button>
-                      <button onClick={() => decide(live, p.id, true, true)}>Permitir tudo nesta resposta</button>
+                      {p.tool !== 'horario.guardar' && <button onClick={() => decide(live, p.id, true, true)}>Permitir tudo nesta resposta</button>}
                       <button onClick={() => decide(live, p.id, false)}>Recusar</button>
                     </div>
                   </>

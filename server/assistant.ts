@@ -5,6 +5,7 @@ import { AUTO, type AssistantState, type Conversation, type Routine, type Watch 
 import { pluginOn, type Source } from './actions.ts'
 import { send } from './chat.ts'
 import { getKey, getSettings, setKey } from './config.ts'
+import { warnAhead } from './agenda.ts'
 import { conversations, reminders, routines, seen, watches } from './db.ts'
 import { candidatesFor } from './router.ts'
 import * as google from './google.ts'
@@ -112,6 +113,7 @@ export function startAssistant() {
   clock ??= setInterval(() => {
     try {
       tick(runRoutine)
+      warnAhead(notify)
     } catch (e) {
       console.error(e)
     }

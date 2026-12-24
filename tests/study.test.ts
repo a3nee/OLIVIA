@@ -3,13 +3,13 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { check, parseQuiz, shuffled, studyPrompt } from '../shared/study.ts'
+import { check, parseQuiz, shuffled } from '../shared/study.ts'
 import { speakable } from '../src/speakable.ts'
 
 process.env.OLIVIA_DATA = mkdtempSync(join(tmpdir(), 'olivia-data-'))
 const { STYLE } = await import('../server/prompt.ts')
 const { parseGrades } = await import('../server/study.ts')
-const { artifactsFrom, studyFrom } = await import('../server/artifacts.ts')
+const { artifactsFrom } = await import('../server/artifacts.ts')
 const { textFrom } = await import('../server/documents.ts')
 
 const source = JSON.stringify({
@@ -57,16 +57,9 @@ test('a correção do modelo só vale se trouxer todas as respostas', () => {
   assert.throws(() => parseGrades('não sei', 1))
 })
 
-test('o pedido leva a disciplina e a matéria', () => {
-  const text = studyPrompt({ kind: 'teste', subject: 'Biologia', year: '10.º ano', matter: 'células', count: 5, level: 'média', written: false, files: 1 })
-  assert.match(text, /^Questionário sobre Biologia \(10\.º ano\)/)
-  assert.match(text, /5 perguntas[\s\S]*células[\s\S]*anexei/)
-})
-
-test('questionários ficam em Estudar, não em Artifacts, e não se leem em voz alta', () => {
+test('questionários ficam na conversa, não em Artifacts, e não se leem em voz alta', () => {
   const content = 'Aqui está.\n\n```teste\n' + JSON.stringify(JSON.parse(source), null, 1) + '\n```\n\n```cartoes\na :: b\n```'
   const message = { id: 'm', conversationId: 'c', role: 'assistant' as const, content, attachments: [], activity: [], saved: [], modelLabel: '', effort: null, error: '', createdAt: 1 }
-  assert.deepEqual(studyFrom({ id: 'c', title: 'x' }, [message]).map((s) => [s.kind, s.title, s.count]), [['teste', 'T', 4], ['cartoes', 'x', 1]])
   assert.equal(artifactsFrom({ id: 'c', title: 'x' }, [message]).length, 0)
   assert.doesNotMatch(speakable(content), /pergunta"|dois/)
 })

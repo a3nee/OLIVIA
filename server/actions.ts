@@ -4,7 +4,7 @@
  */
 import type { Repeat } from '../shared/types.ts'
 import { getKey, getSettings } from './config.ts'
-import { actionLog, projects, reminders, routines, watches } from './db.ts'
+import { actionLog, agendaItems, lessons, projects, reminders, routines, watches } from './db.ts'
 import { forgetFacts, listNotes, matchingFacts, saveIdea } from './memory.ts'
 import { searchDocuments } from './documents.ts'
 import * as google from './google.ts'
@@ -15,6 +15,8 @@ import { readDrive, searchDrive } from './drive.ts'
 import * as services from './services.ts'
 import { enabledSkills, useSkill } from './skills.ts'
 import { addReminder, addRoutine, addWatch, parseDate, REPEATS } from './schedule.ts'
+import { addBreak, addItem, changeItem, agendaText, dayEvents, dayText, itemText, oneItem, saveTimetable } from './agenda.ts'
+import { addDays, keyOf, lessonsText, readDate, readItem, readLessons } from '../shared/agenda.ts'
 import { briefing } from './briefing.ts'
 import { dayBounds } from './today.ts'
 import { clockOf, summarize, timeline } from '../shared/daySummary.ts'
@@ -45,7 +47,7 @@ interface Action {
   /** O resultado são instruções para seguir, escritas pela própria pessoa ou pela app. */
   guide?: boolean
   /** Traz texto escrito por outros: o que vier depois só se faz com autorização. */
-  untrusted?: boolean
+  untrusted?: boolean | (() => boolean)
   /** Se devolver texto, a pessoa tem de autorizar. */
   confirm?: (a: any) => string | Promise<string>
   available?: () => boolean
@@ -59,7 +61,7 @@ const pcOn = () => getSettings().assistant.pcControl && process.platform === 'wi
 const browser = () => process.platform === 'win32'
 const cards = () => Boolean(host.showCard)
 const place = (a: any) => str(a.local).trim() || getSettings().assistant.place
-const hm = (at: number) => new Date(at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
+const withGoogle = () => google.connected() && pluginOn('calendar')
 
 /** «Hoje», «Amanhã» ou a data por extenso. */
 function dayTitle(day: Date) {
@@ -117,6 +119,58 @@ const ACTIONS: Record<string, Action> = {
       const repeat = REPEATS.includes(a.repetir) ? (a.repetir as Repeat) : ''
       const r = addReminder(str(a.texto) || 'Alarme', parseDate(a.quando), repeat)
       return `Lembrete marcado para ${when(r.at)}.`
+    },
+  },
+  'horario.guardar': {
+    help: '{"aulas":[{"dia":"segunda","inicio":"08:30","fim":"09:20","disciplina":"Português","sala":"B12"}]} — guarda o horário escolar da pessoa (troca o que lá estiver), quando ela o enviar em imagem, ficheiro ou texto e o quiser na agenda. Lê a tabela com cuidado, coluna a coluna, e põe uma linha por aula, todas; não juntes as que se repetem noutros dias nem incluas intervalos e almoços. Escreve os nomes das disciplinas por extenso, se souberes o que a sigla quer dizer. Se houver horas ou células que não consegues ler, pergunta em vez de adivinhares. A app mostra-lhe a lista para confirmar. Se estiver em férias escolares, pergunta-lhe em que dia voltam as aulas, para usares horario.pausa',
+    confirm: (a) => lessonsText(readLessons(a.aulas)),
+    run: (a) => {
+      const saved = saveTimetable(a.aulas)
+      const text = `Horário guardado: ${saved.length} ${saved.length === 1 ? 'aula' : 'aulas'} por semana.`
+      return { text, show: `_${text}_` }
+    },
+  },
+  'horario.pausa': {
+    help: '{"de":"2026-12-18","ate":"2027-01-03","nome":"Férias do Natal"} — dias sem aulas, com o primeiro e o último incluídos. Os feriados nacionais já estão contados',
+    run: (a) => {
+      const made = addBreak(a)
+      const text = `${made.name}: sem aulas de ${dayText(made.from)} a ${dayText(made.to)}.`
+      return { text, show: `_${text}_` }
+    },
+  },
+  'agenda.criar': {
+    help: '{"tipo":"teste"|"trabalho"|"evento","titulo":"Teste de Matemática","disciplina":"Matemática","dia":"2027-01-15","inicio":"10:05","fim":"11:35","local"} — guarda na agenda da OLIVIA. Usa-a sempre que a pessoa disser que tem um teste, exame ou trabalho para entregar, mesmo que não peça para guardar, e para compromissos quando não houver calendario.criar. Só com "dia" basta: sem hora, um teste fica à hora da aula dessa disciplina. Se for um teste e não disser a disciplina, guarda e pergunta qual é. Sem ano, é a próxima vez que essa data acontece. Se calhar ao fim de semana, num feriado ou nas férias, guarda na mesma e avisa-a disso',
+    run: (a) => {
+      const text = `Na agenda: ${itemText(addItem(a))}.`
+      return { text, show: `_${text}_` }
+    },
+  },
+  'agenda.ver': {
+    help: '{"de":"2026-01-31","ate":"2026-02-06"} — as aulas, testes, trabalhos e compromissos desses dias, com o Google Calendar se estiver ligado. Usa-a para «que aulas tenho amanhã», «quando é o próximo teste»',
+    read: true,
+    untrusted: withGoogle,
+    run: (a) => {
+      const from = readDate(a.de) || keyOf(new Date())
+      const to = readDate(a.ate)
+      return agendaText(from, to >= from ? to : addDays(from, 6), withGoogle())
+    },
+  },
+  'agenda.mudar': {
+    help: '{"sobre":"teste matemática","em":"2027-01-15","dia":"2027-01-18","inicio","fim","local","titulo","disciplina"} — muda uma coisa que já está na agenda («o teste de Matemática passou para dia 18»). "em" é o dia em que está agora (opcional); do resto põe só o que muda',
+    run: (a) => {
+      const { sobre, em, acao: _, ...change } = a
+      const text = `Na agenda: ${itemText(changeItem(oneItem(str(sobre), str(em)).id, change))}.`
+      return { text, show: `_${text}_` }
+    },
+  },
+  'agenda.apagar': {
+    help: '{"sobre":"teste matemática","em":"2027-01-15"} — tira da agenda um teste, trabalho ou compromisso; a pessoa confirma',
+    confirm: (a) => itemText(oneItem(str(a.sobre), str(a.em))),
+    run: (a) => {
+      const item = oneItem(str(a.sobre), str(a.em))
+      agendaItems.remove(item.id)
+      const text = `Tirei da agenda: ${itemText(item)}.`
+      return { text, show: `_${text}_` }
     },
   },
   'tarefa.criar': {
@@ -325,13 +379,12 @@ const ACTIONS: Record<string, Action> = {
   'janela.agenda': {
     help: '{"dia":"2026-01-31"} — mostra no ecrã um cartão com a agenda desse dia (por omissão hoje) e devolve-a',
     read: true,
-    untrusted: true,
-    available: () => cards() && google.connected(),
+    untrusted: withGoogle,
+    available: cards,
     run: async (a) => {
       const day = str(a.dia) ? parseDate(`${str(a.dia).slice(0, 10)}T12:00`) : new Date()
       const { start, end } = dayBounds(day)
-      const now = Date.now()
-      const events = (await google.eventItems(start, end)).map((e) => ({ time: e.start === null ? 'Dia inteiro' : hm(e.start), title: e.title, place: e.place, past: e.start !== null && e.start < now }))
+      const events = dayEvents(keyOf(day), withGoogle() ? await google.eventItems(start, end) : [])
       host.showCard!({ kind: 'agenda', title: dayTitle(day), events })
       return `O cartão já está à vista. ${events.length ? events.map((e) => `${e.time} ${e.title}${e.place ? ` (${e.place})` : ''}`).join('; ') : 'Não há eventos.'}`
     },
@@ -400,14 +453,14 @@ const ACTIONS: Record<string, Action> = {
     run: (a) => google.sendMail(str(a.para), str(a.assunto), str(a.texto)),
   },
   'calendario.ver': {
-    help: '{"de":"2026-01-31T00:00","ate":"2026-01-31T23:59"}',
+    help: '{"de":"2026-01-31T00:00","ate":"2026-01-31T23:59"} — só o Google Calendar; para saber o que há num dia usa agenda.ver',
     read: true,
     untrusted: true,
     available: google.connected,
     run: (a) => google.listEvents(parseDate(a.de), parseDate(a.ate)),
   },
   'calendario.criar': {
-    help: '{"titulo","inicio":"2026-01-31T15:00","fim":"2026-01-31T16:00","local"}',
+    help: '{"titulo","inicio":"2026-01-31T15:00","fim":"2026-01-31T16:00","local"} — compromissos no Google Calendar (aulas, testes e trabalhos vão para a agenda da OLIVIA)',
     available: google.connected,
     confirm: (a) => `Criar evento: ${str(a.titulo)}\n${str(a.inicio)} → ${str(a.fim)} ${str(a.local)}`,
     run: (a) => google.createEvent(str(a.titulo), parseDate(a.inicio), parseDate(a.fim), str(a.local)),
@@ -444,9 +497,9 @@ const PLUGINS: Record<string, string> = {
 
 export const pluginOn = (plugin: string) => !getSettings().assistant.disabledPlugins.includes(plugin)
 
-/** Pelo telemóvel só os lembretes: nada que mexa no computador ou nas contas. */
+/** Pelo telemóvel só os lembretes e marcar testes: nada que mexa no computador ou nas contas. */
 const allowed = (name: string, source: Source) =>
-  source !== 'watch' && (name !== 'tarefa.criar' || source === 'app') && (source !== 'phone' || name.startsWith('lembrete.')) && pluginOn(PLUGINS[name.split('.')[0]]) && (ACTIONS[name].available?.() ?? true)
+  source !== 'watch' && (name !== 'tarefa.criar' || source === 'app') && (source !== 'phone' || name.startsWith('lembrete.') || name === 'agenda.criar') && pluginOn(PLUGINS[name.split('.')[0]]) && (ACTIONS[name].available?.() ?? true)
 
 export function actionsNote(source: Source, canBuild = false): string {
   if (source === 'watch') return ''
@@ -475,7 +528,7 @@ Regras: usa uma ação só quando a pessoa o pedir. Nas de leitura escreve o blo
 }
 
 /** O que não estraga nem leva nada para fora: não vale a pena perguntar só por haver um anexo ou uma pesquisa na web. */
-const HARMLESS = new Set(['janela.mostrar', 'janela.temporizador', 'imagem.gerar'])
+const HARMLESS = new Set(['janela.mostrar', 'janela.temporizador', 'imagem.gerar', 'agenda.criar', 'horario.pausa'])
 
 /** Se a ação tem de ser vigiada: depois de ler e-mails e afins, todas; com web ou anexos, quase todas. */
 export const watched = (name: unknown, tainted: boolean, outside: boolean) => tainted || (outside && !HARMLESS.has(str(name)))
@@ -510,7 +563,7 @@ export async function runAction(
   const base = {
     name,
     read: Boolean(action?.read),
-    untrusted: Boolean(action?.untrusted),
+    untrusted: Boolean(typeof action?.untrusted === 'function' ? action.untrusted() : action?.untrusted),
     guide: Boolean(action?.guide),
     image: undefined as string | undefined,
     show: undefined as string | undefined,
@@ -540,6 +593,11 @@ export async function runAction(
 /** Confirmações que aparecem no canto do ecrã quando a OLIVIA não está à frente. */
 const TOASTS: Record<string, (a: any) => { title: string; text: string }> = {
   'lembrete.criar': (a) => ({ title: 'Lembrete marcado', text: `${str(a.texto) || 'Alarme'} · ${when(parseDate(a.quando).getTime())}` }),
+  'horario.guardar': (a) => ({ title: 'Horário guardado', text: `${readLessons(a.aulas).length} aulas por semana` }),
+  'agenda.criar': (a) => {
+    const item = readItem(a, lessons.list())
+    return { title: 'Na agenda', text: `${item.title} · ${dayText(item.date)}` }
+  },
   'rotina.criar': (a) => ({ title: 'Rotina criada', text: `${str(a.nome)} · ${str(a.hora)}` }),
   'calendario.criar': (a) => ({ title: 'Evento criado', text: `${str(a.titulo)} · ${when(parseDate(a.inicio).getTime())}` }),
   'email.enviar': (a) => ({ title: 'E-mail enviado', text: `Para ${str(a.para)}: ${str(a.assunto)}` }),
