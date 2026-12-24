@@ -1,5 +1,5 @@
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, screen, shell, Tray } from 'electron'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startUpdates } from './updates.ts'
 import { powershell, startQuick } from './quick.ts'
@@ -213,7 +213,45 @@ function createWindow() {
     event.preventDefault()
     openExternal(url)
   })
+  healWindow(window)
   void window.loadURL(origin)
+}
+
+/** Regista o que corre mal nas janelas, para se perceber depois (fica em %APPDATA%\OLIVIA\olivia.log). */
+function log(text: string) {
+  try {
+    appendFileSync(join(app.getPath('userData'), 'olivia.log'), `${new Date().toISOString()} ${text}\n`)
+  } catch {}
+}
+
+/**
+ * Uma página que rebenta ou não carrega deixa a janela preta (a cor de fundo) até alguém a fechar.
+ * Em vez disso, a OLIVIA volta a carregar a página sozinha.
+ */
+function healWindow(win: BrowserWindow) {
+  const contents = win.webContents
+  let lastReload = 0
+  const reload = (why: string) => {
+    log(`janela principal: ${why}`)
+    if (win.isDestroyed() || Date.now() - lastReload < 3000) return
+    lastReload = Date.now()
+    void contents.loadURL(origin).catch(() => {})
+  }
+  contents.on('render-process-gone', (_event, details) => {
+    if (details.reason !== 'clean-exit') setTimeout(() => reload(`página terminou (${details.reason})`), 500)
+  })
+  contents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+    // -3 é uma navegação cancelada por outra: não é erro.
+    if (isMainFrame && code !== -3) setTimeout(() => reload(`não carregou (${code} ${description})`), 1000)
+  })
+  contents.on('unresponsive', () => log('janela principal: deixou de responder'))
+  const check = () => {
+    if (contents.isCrashed()) reload('estava terminada ao abrir')
+    // Ao voltar de minimizada ou escondida o Windows às vezes não repinta: força uma nova pintura.
+    else contents.invalidate()
+  }
+  win.on('show', check)
+  win.on('restore', check)
 }
 
 function showWindow(view?: 'today') {
@@ -279,6 +317,7 @@ if (!app.requestSingleInstanceLock()) {
       createWindow()
       overlays = startOverlays(origin, { mainFocused: () => Boolean(window?.isFocused()), openMain: showWindow, openConversation: (id) => openConversation(id) })
       app.on('before-quit', () => overlays?.destroy())
+      app.on('child-process-gone', (_event, details) => log(`processo ${details.type} terminou (${details.reason})`))
       createTray()
       {
         const { getSettings } = await import('../server/config.ts')
