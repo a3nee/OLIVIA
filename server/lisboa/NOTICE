@@ -1,0 +1,33 @@
+tiny-voca PT-PT
+Copyright 2026 José Rui
+
+This product is a modified version of tiny-voca
+Copyright 2026 Muhammed Nazeem, licensed under the Apache License 2.0
+https://github.com/n4ze3m/tiny-voca
+
+Changes from the original (see the git history from commit 5f645b9):
+- src/tiny_voca/text.py, config.py, model.py: European Portuguese front end
+  (TINY_VOCA_FRONTEND=pt) and its phoneme inventory.
+- src/tiny_voca/align.py, annotate.py: alignment accepts the phoneme
+  recogniser's labels for each Portuguese phoneme.
+- src/tiny_voca/infer.py: the front end is matched to the checkpoint without
+  switching inventories after import; the voices are the checkpoint's.
+- src/tiny_voca/model.py (2.0): the European Portuguese yes/no question rise
+  at synthesis time, the reinforcement of the male voice at the end of
+  questions, the smoothing of the male voice's pitch, and an optional wave
+  head after the vocoder (src/tiny_voca/wave_head.py, new).
+- src/tiny_voca/export.py (2.0): ONNX export with the rise and the
+  reinforcement as inputs, and the wave head in the graph.
+- pronuncia-pt/: new, a rule-based European Portuguese phonemizer (1.1).
+- pronuncia-pt-0.4/: new, its version for 2.0, with spelling tables derived
+  from the Natura dictionaries (Universidade do Minho), licensed under the
+  Mozilla Public License 1.1 (pronuncia-pt-0.4/LICENCA-TABELAS.md).
+- docs/: new, the browser demo (ONNX Runtime Web, pronuncia-pt in JavaScript).
+- pt-pt/: new, the data generation and training scripts of 1.1.
+
+Version 1.1 was trained on speech generated with Sopro
+(samuel-vitorino/sopro-v2-turbo, Apache-2.0) and Qwen3-TTS VoiceDesign
+(Apache-2.0) from Common Voice sentences (CC0). Version 2.0 was trained on
+speech generated with Qwen3-TTS 12Hz 1.7B Base (Apache-2.0), with voices
+designed with Qwen3-TTS VoiceDesign (Apache-2.0) and given a Lisbon accent
+through Chatterbox (Resemble AI, MIT).

@@ -1,6 +1,6 @@
 /**
  * Voz da OLIVIA, sempre feminina e em português de Portugal. Por omissão é a
- * «Dii», gerada no computador (ver piper.ts). Com uma chave do Azure Speech há
+ * «Dii», gerada no computador (ver piper.ts), como a «F07» (ver lisboa.ts). Com uma chave do Azure Speech há
  * também a Raquel e a Fernanda (o texto vai para a Microsoft). Enquanto a voz descarrega, ou se
  * falhar, usa a do Google Tradutor.
  */
@@ -81,8 +81,20 @@ async function googleSpeech(text: string): Promise<Buffer> {
   return Buffer.concat(audio)
 }
 
+export const isCloud = (voice: VoiceId) => voice === 'raquel' || voice === 'fernanda'
+
+/** A voz gerada neste computador; é a Dii que substitui as do Azure quando falham. */
+export async function localVoice(voice: VoiceId) {
+  if (voice === 'f07') {
+    const lisboa = await import('./lisboa.ts')
+    return { prepare: lisboa.prepare, isReady: lisboa.isReady, speech: lisboa.lisboaSpeech }
+  }
+  const piper = await import('./piper.ts')
+  return { prepare: piper.prepare, isReady: piper.isReady, speech: piper.piperSpeech }
+}
+
 export async function synthesize(text: string, { voice, speed, azure }: VoiceOptions): Promise<Speech> {
-  if (voice !== 'dii') {
+  if (isCloud(voice)) {
     try {
       return { audio: await azureSpeech(text, azure), type: 'audio/mpeg' }
     } catch (e) {
@@ -90,10 +102,10 @@ export async function synthesize(text: string, { voice, speed, azure }: VoiceOpt
     }
   }
   try {
-    const piper = await import('./piper.ts')
-    if (piper.isReady()) return { audio: await piper.piperSpeech(text, speed), type: 'audio/wav' }
+    const local = await localVoice(voice)
+    if (local.isReady()) return { audio: await local.speech(text, speed), type: 'audio/wav' }
     // Não faz esperar quem pediu: prepara a voz para a próxima vez.
-    piper.prepare().catch((e) => console.warn('Voz local indisponível:', (e as Error).message))
+    local.prepare().catch((e) => console.warn('Voz local indisponível:', (e as Error).message))
   } catch (e) {
     console.warn('Voz local indisponível:', (e as Error).message)
   }

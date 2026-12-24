@@ -28,7 +28,7 @@ import { today } from './today.ts'
 import { agendaApi } from './agenda.ts'
 import { pluginOn } from './actions.ts'
 import { briefing } from './briefing.ts'
-import { azureSpeech, synthesize, type VoiceOptions } from './tts.ts'
+import { azureSpeech, synthesize, type VoiceOptions, isCloud, localVoice } from './tts.ts'
 import { findCli } from './providers/process.ts'
 import { listRemoteModels } from './providers/openai.ts'
 
@@ -136,7 +136,8 @@ const fromPcm = (sound: Buffer) => Float32Array.from({ length: sound.length >> 1
 function voiceOptions(): VoiceOptions {
   const { voice, voiceSpeed, azureRegion } = getSettings()
   const key = getKey('azure')
-  const chosen = key ? (voice ?? 'raquel') : 'dii'
+  const wanted = voice ?? (key ? 'raquel' : 'dii')
+  const chosen = isCloud(wanted) && !key ? 'dii' : wanted
   const speed = Math.min(1.4, Math.max(0.7, Number(voiceSpeed) || 1))
   return { voice: chosen, speed, azure: { key, region: azureRegion ?? 'westeurope', voice: chosen === 'fernanda' ? 'fernanda' : 'raquel', speed } }
 }
@@ -188,15 +189,15 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     }
     // Ao ligar o modo de voz: descarrega e carrega a voz sem fazer esperar.
     if (id === 'prepare' && method === 'POST') {
-      void import('./piper.ts').then((p) => p.prepare()).catch((e) => console.warn('Voz local indisponível:', e.message))
+      void localVoice(voiceOptions().voice).then((v) => v.prepare()).catch((e) => console.warn('Voz local indisponível:', e.message))
       return json(res, {})
     }
     // Testa a chave: aqui um erro não passa para a voz de reserva.
     if (id === 'test' && method === 'POST') {
       const { voice, azure } = voiceOptions()
-      if (voice !== 'dii') await azureSpeech('Olá.', azure)
+      if (isCloud(voice)) await azureSpeech('Olá.', azure)
       // A voz local: espera que esteja pronta.
-      else await (await import('./piper.ts')).prepare()
+      else await (await localVoice(voice)).prepare()
       return json(res, {})
     }
   }

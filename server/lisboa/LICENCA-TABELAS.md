@@ -1,0 +1,9 @@
+# As tabelas tiradas dos dicionários Natura
+
+O código do pronuncia-pt é Apache-2.0. As tabelas abaixo são obra derivada dos dicionários Hunspell de português europeu do projecto Natura (José João de Almeida, Universidade do Minho, versão 20251001, de antes e de depois do Acordo Ortográfico de 1990), que têm licença tripla (GPL 2, LGPL 2.1 ou MPL 1.1). Publicam-se com a **MPL 1.1**, com este aviso de origem (decisão de 24 Nov 2026):
+
+- `pronuncia_pt/ao90.tsv`, `ao90-colisoes.tsv`, `ao90-acentos.tsv`, `ao90-acentos-colisoes.tsv`: o mapa da grafia do Acordo para a de antes, e as colisões postas de fora;
+- `pronuncia_pt/pronunciadas.txt`: as formas em que o *c* e o *p* se dizem em Portugal;
+- `pronuncia_pt/trema.tsv`: as palavras com o *u* dito de *qu* e *gu*.
+
+Os dicionários não vão no pacote. A ferramenta que tira as tabelas é `ferramentas/natura_ao.py` (e `pronunciadas.py`, `trema.py`); de onde vêm os dicionários e as somas de verificação está em `dados/natura/FONTE.txt`. Natura: https://natura.di.uminho.pt

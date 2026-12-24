@@ -65,7 +65,7 @@ export interface Command {
   prompt: string
 }
 
-export type VoiceId = 'dii' | 'raquel' | 'fernanda'
+export type VoiceId = 'f07' | 'dii' | 'raquel' | 'fernanda'
 
 export interface MemoryNote {
   name: string

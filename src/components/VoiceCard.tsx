@@ -4,11 +4,17 @@ import { api } from '../api.ts'
 import { speak } from '../speech.ts'
 import { MicrophoneTest } from './MicrophoneTest.tsx'
 
-const VOICES: { id: VoiceId; name: string; about: string; azure?: boolean }[] = [
-  { id: 'dii', name: 'Dii', about: 'Gerada no teu computador, sem internet. Só para uso não comercial.' },
+const VOICES: { id: VoiceId; name: string; about: string; size?: number; azure?: boolean }[] = [
+  { id: 'f07', name: 'F07', about: 'Sotaque de Lisboa, um pouco rouca. Gerada no teu computador, sem internet.', size: 41 },
+  { id: 'dii', name: 'Dii', about: 'Gerada no teu computador, sem internet. Só para uso não comercial.', size: 63 },
   { id: 'raquel', name: 'Raquel', about: 'Voz natural. O texto lido é enviado à Microsoft.', azure: true },
   { id: 'fernanda', name: 'Fernanda', about: 'Outra voz natural. O texto lido é enviado à Microsoft.', azure: true },
 ]
+/** A que fala mesmo: as do Azure, sem chave, dão lugar à Dii. */
+const voiceOf = ({ voice, hasAzureKey }: Settings): VoiceId => {
+  const wanted = voice ?? (hasAzureKey ? 'raquel' : 'dii')
+  return VOICES.find((v) => v.id === wanted)?.azure && !hasAzureKey ? 'dii' : wanted
+}
 const SPEEDS = [[0.85, 'Calma'], [1, 'Normal'], [1.15, 'Rápida'], [1.3, 'Muito rápida']] as const
 
 interface Props {
@@ -32,14 +38,14 @@ export function VoiceCard({ settings, save, onChange, onError }: Props) {
     }
   }
 
-  const current: VoiceId = settings.hasAzureKey ? (settings.voice ?? 'raquel') : 'dii'
+  const current = voiceOf(settings)
   const speed = settings.voiceSpeed ?? 1
 
   /** Escolhe a voz e di-la logo, para se ouvir a diferença. */
   const listen = async (next: Partial<Settings>) => {
     const chosen = { ...settings, ...next }
-    const id = settings.hasAzureKey ? (chosen.voice ?? 'raquel') : 'dii'
-    setStatus(id === 'dii' ? 'A preparar a voz (a primeira vez descarrega 63 MB)…' : 'A preparar a voz…')
+    const { size } = VOICES.find((v) => v.id === voiceOf(chosen))!
+    setStatus(size ? `A preparar a voz (a primeira vez descarrega ${size} MB)…` : 'A preparar a voz…')
     try {
       await save(chosen)
       await api('voice/test', 'POST')

@@ -6,40 +6,24 @@
  * é descarregado do Hugging Face na primeira utilização.
  * https://huggingface.co/Phoonnx/pipertts_pt-PT_dii
  */
-import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DATA_DIR } from './config.ts'
+import { downloadFiles } from './download.ts'
 
 const SOURCE = 'https://huggingface.co/Phoonnx/pipertts_pt-PT_dii/resolve/ef4d3ffe3da83ff12a010d0b12c827cb08125112'
 /** Revisão e conteúdo fixos: um ficheiro diferente não é aceite. */
 const FILES = {
-  'dii_pt-PT.onnx': '1cfdb672fd9ff00aa76ae7c7a5d032bf85c2d7b48b596997383b0131acc522d2',
-  'dii_pt-PT.onnx.json': '1cea0bbfbfe24c7a69f7029e921b4a6c9ede9527516e716a49612d10c63993d4',
+  'dii_pt-PT.onnx': { url: `${SOURCE}/dii_pt-PT.onnx`, hash: '1cfdb672fd9ff00aa76ae7c7a5d032bf85c2d7b48b596997383b0131acc522d2' },
+  'dii_pt-PT.onnx.json': { url: `${SOURCE}/dii_pt-PT.onnx.json`, hash: '1cea0bbfbfe24c7a69f7029e921b4a6c9ede9527516e716a49612d10c63993d4' },
 }
 const DIR = join(DATA_DIR, 'voices')
 const MODEL = join(DIR, 'dii_pt-PT.onnx')
 /** Silêncio entre frases, em segundos. */
 const PAUSE = 0.25
 
-async function download() {
-  await mkdir(DIR, { recursive: true })
-  for (const [name, hash] of Object.entries(FILES)) {
-    const path = join(DIR, name)
-    if (existsSync(path)) continue
-    const res = await fetch(`${SOURCE}/${name}`, { signal: AbortSignal.timeout(10 * 60_000) })
-    if (!res.ok) throw new Error(`Não consegui descarregar a voz (${res.status}).`)
-    const data = Buffer.from(await res.arrayBuffer())
-    if (createHash('sha256').update(data).digest('hex') !== hash) throw new Error('O ficheiro da voz chegou corrompido.')
-    // Só ganha o nome final depois de completo.
-    await writeFile(`${path}.part`, data)
-    await rename(`${path}.part`, path)
-  }
-}
-
 async function load() {
-  await download()
+  await downloadFiles(DIR, FILES)
   const { default: ort } = await import('onnxruntime-node')
   const config = JSON.parse(await readFile(`${MODEL}.json`, 'utf8'))
   return { ort, config, session: await ort.InferenceSession.create(MODEL) }
