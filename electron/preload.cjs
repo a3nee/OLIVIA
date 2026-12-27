@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('olivia', {
   // A ilha do topo e o contorno do ecrã (electron/overlay.ts).
   overlay: {
     visible: (visible, resting) => ipcRenderer.send('island-visible', visible, resting),
-    mouse: (inside) => ipcRenderer.send('island-mouse', inside),
+    area: (area) => ipcRenderer.send('island-area', area),
     open: (conversationId) => ipcRenderer.send('island-open', conversationId),
     openToday: () => ipcRenderer.send('island-today'),
     focus: (on) => ipcRenderer.send('island-focus', on),
@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld('olivia', {
       const handler = () => listener()
       ipcRenderer.on('island-peek', handler)
       return () => ipcRenderer.off('island-peek', handler)
+    },
+    onOver: (listener) => {
+      const handler = (_event, payload) => listener(payload)
+      ipcRenderer.on('island-over', handler)
+      return () => ipcRenderer.off('island-over', handler)
     },
     onVoice: (listener) => {
       const handler = (_event, payload) => listener(payload)

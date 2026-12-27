@@ -299,14 +299,32 @@ export function Island() {
 
   const resting = view?.kind === 'rest'
   useEffect(() => window.olivia?.overlay?.visible?.(visible, resting), [visible, resting])
-  // Escondida, deixa de apanhar o rato.
+  // O rato entrou ou saiu da ilha.
+  useEffect(
+    () =>
+      window.olivia?.overlay?.onOver?.((inside) => {
+        hovered.current = inside
+        setOver(inside)
+      }),
+    [],
+  )
+  // Diz onde está sempre que muda de tamanho, de sítio, ou acaba de entrar.
   useEffect(() => {
-    if (!visible) {
-      hovered.current = false
-      setOver(false)
-      window.olivia?.overlay?.mouse?.(false)
+    const el = root.current
+    if (!el) return
+    const tell = () => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      window.olivia?.overlay?.area?.({ x, y, width, height })
     }
-  }, [visible])
+    tell()
+    const observer = new ResizeObserver(tell)
+    observer.observe(el)
+    el.addEventListener('animationend', tell)
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('animationend', tell)
+    }
+  }, [visible, config])
 
   // A altura acompanha o conteúdo, com transição.
   useLayoutEffect(() => {
@@ -508,16 +526,6 @@ export function Island() {
         swipe.current = null
         root.current!.style.translate = ''
         if (gone) flick()
-      }}
-      onMouseEnter={() => {
-        hovered.current = true
-        setOver(true)
-        window.olivia?.overlay?.mouse?.(true)
-      }}
-      onMouseLeave={() => {
-        hovered.current = false
-        setOver(false)
-        window.olivia?.overlay?.mouse?.(false)
       }}
     >
       <div className="island-inner" ref={inner}>

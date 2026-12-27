@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { cleanArea, overIsland } from '../shared/islandArea.ts'
 import { advance, BREATH, breathStep, lap, phaseLength, phaseName, skip, start, timeOf, toggle, type Activity } from '../src/activity.ts'
 import { cleanConfig, ISLAND_DEFAULTS } from '../src/islandConfig.ts'
 
@@ -47,4 +48,20 @@ test('respirar: segue o ciclo e acaba numa respiração inteira', () => {
 test('escolhas da ilha: o que não existe volta ao que é de origem', () => {
   assert.deepEqual(cleanConfig(null), ISLAND_DEFAULTS)
   assert.deepEqual(cleanConfig({ fundo: 'claro', forma: 'triângulo', outra: 1 }), { ...ISLAND_DEFAULTS, fundo: 'claro' })
+})
+
+test('ilha: apanha o rato só quando ele está em cima dela', () => {
+  const area = { x: 150, y: 10, width: 560, height: 208 }
+  const corner = { x: 530, y: 0 }
+  // A cruz do resumo do dia.
+  assert.equal(overIsland({ x: 1208, y: 38 }, corner, area, 1, false), true)
+  assert.equal(overIsland({ x: 600, y: 38 }, corner, area, 1, false), false)
+  assert.equal(overIsland({ x: 1208, y: 300 }, corner, area, 1, false), false)
+  // Por cima dela só conta para quem já lá estava (a arrastar para cima).
+  assert.equal(overIsland({ x: 1208, y: 3 }, corner, area, 1, false), false)
+  assert.equal(overIsland({ x: 1208, y: 3 }, corner, area, 1, true), true)
+  // Um ecrã à esquerda do principal, e a página ampliada.
+  assert.equal(overIsland({ x: -800, y: 250 }, { x: -1390, y: 0 }, area, 1.25, false), true)
+  assert.equal(cleanArea({ x: 1, y: 2, width: NaN, height: 4 }), null)
+  assert.equal(cleanArea(null), null)
 })

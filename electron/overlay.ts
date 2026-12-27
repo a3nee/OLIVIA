@@ -5,6 +5,7 @@
  */
 import { BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'node:path'
+import { cleanArea, overIsland, type Area } from '../shared/islandArea.ts'
 import type { Card } from '../shared/types.ts'
 
 /** Estados da voz em que a ilha aparece. */
@@ -40,7 +41,7 @@ export function startOverlays(
     // Fora das capturas: quando a OLIVIA olha para o ecrã não se vê a ela própria.
     win.setContentProtection(true)
     // A parte transparente deixa passar o rato para o programa de baixo.
-    win.setIgnoreMouseEvents(true, { forward: true })
+    win.setIgnoreMouseEvents(true)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     return win
@@ -103,6 +104,23 @@ export function startOverlays(
     if (touching === 3) void send('island-peek', null)
   }, 120)
 
+  // A ilha só apanha o rato quando ele está em cima dela. Pergunta-se onde ele está em vez de esperar
+  // que o Windows avise (forward: true): com o PC ocupado a arrancar, o Windows desliga esse aviso
+  // sem dizer nada, e a partir daí os cliques passavam através da ilha.
+  let area: Area | null = null
+  let inside = false
+  let watching: ReturnType<typeof setInterval> | undefined
+  const setInside = (next: boolean) => {
+    if (next === inside || !island || island.isDestroyed()) return
+    inside = next
+    island.setIgnoreMouseEvents(!inside)
+    island.webContents.send('island-over', inside)
+  }
+  const follow = () => {
+    if (!island || island.isDestroyed()) return
+    setInside(shown && area !== null && overIsland(screen.getCursorScreenPoint(), island.getBounds(), area, island.webContents.getZoomFactor(), inside))
+  }
+
   // É a página que sabe se tem alguma coisa para mostrar.
   ipcMain.on('island-visible', (event, visible, onlyResting) => {
     if (!from(event, island)) return
@@ -112,18 +130,22 @@ export function startOverlays(
     if (visible) {
       if (!win.isVisible()) {
         place(win)
-        win.setIgnoreMouseEvents(true, { forward: true })
         win.showInactive()
       }
       shown = true
+      clearInterval(watching)
+      watching = setInterval(follow, 40)
+      follow()
     } else {
       shown = false
+      clearInterval(watching)
+      setInside(false)
       // Deixa a animação de saída acabar.
       hideTimer = setTimeout(() => !shown && win.hide(), 450)
     }
   })
-  ipcMain.on('island-mouse', (event, inside) => {
-    if (from(event, island)) island!.setIgnoreMouseEvents(!inside, { forward: true })
+  ipcMain.on('island-area', (event, next) => {
+    if (from(event, island)) area = cleanArea(next)
   })
   ipcMain.on('island-setup', (event, next) => {
     if (!from(event, island)) return
@@ -203,6 +225,7 @@ export function startOverlays(
     center: () => void send('card', { kind: 'center' } satisfies Card),
     destroy() {
       clearInterval(edge)
+      clearInterval(watching)
       island?.destroy()
       glow?.destroy()
     },

@@ -13,7 +13,9 @@ declare global {
       onOpenToday?: (listener: () => void) => () => void
       overlay?: {
         visible?: (visible: boolean, resting: boolean) => void
-        mouse?: (inside: boolean) => void
+        /** Onde a ilha está na janela: é o Electron que vê se o rato está em cima dela. */
+        area?: (area: import('../../shared/islandArea.ts').Area) => void
+        onOver?: (listener: (over: boolean) => void) => () => void
         open?: (conversationId?: string) => void
         openToday?: () => void
         /** O teclado só vem para a ilha enquanto se escreve nela. */
