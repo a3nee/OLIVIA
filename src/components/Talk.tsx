@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { nowSaying, stopSpeaking } from '../speech.ts'
 import type { useVoiceMode } from '../voice.ts'
-import { Face, type Mood } from './Face.tsx'
+import type { Mood } from '../head.ts'
+import { Face } from './Face.tsx'
 import { Icon } from './Icon.tsx'
 
 interface Props {
