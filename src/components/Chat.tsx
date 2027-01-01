@@ -6,7 +6,8 @@ import { MEDIA_MODEL } from '../../shared/models.ts'
 import { api, stream } from '../api.ts'
 import type { Draft } from '../App.tsx'
 import { forgetDrafts, type Unsent } from '../drafts.ts'
-import { speak, stopSpeaking } from '../speech.ts'
+import { createSpeaker, speak, stopSpeaking, type Speaker } from '../speech.ts'
+import { MAX_SPOKEN } from '../voice.ts'
 import { Composer } from './Composer.tsx'
 import { Dropdown } from './Dropdown.tsx'
 import { Find } from './Find.tsx'
@@ -50,6 +51,9 @@ interface Props {
   onPrivate: () => void
   onBackground: (content: string, modelId: string, projectId: string | null) => Promise<boolean>
   onError: (message: string) => void
+  /** Na aba de falar: as respostas são ditas em voz alta e o ecrã fica mais simples. */
+  aloud?: boolean
+  onBusy?: (busy: boolean) => void
 }
 
 /** Resposta em curso, guardada por conversa para sobreviver à troca de ecrã. */
@@ -155,6 +159,15 @@ export function Chat(props: Props) {
   const project = state.projects.find((p) => p.id === settings.projectId)
   const live = conversationId ? running.get(conversationId) : undefined
 
+  // A resposta pode acabar já noutro ecrã: aí não é para dizer.
+  const aloud = useRef(false)
+  useEffect(() => {
+    aloud.current = Boolean(props.aloud)
+    return () => void (aloud.current = false)
+  }, [props.aloud])
+  const answering = Boolean(live)
+  useEffect(() => props.onBusy?.(answering), [answering])
+
   notify = () => setTick((t) => t + 1)
 
   const preview = usePreview(project, messages, Boolean(live))
@@ -222,6 +235,10 @@ export function Chat(props: Props) {
   const send = async (content: string, attachments: Attachment[], replaceFrom?: string, once?: string, voice?: boolean, onText?: (text: string) => void, into?: string): Promise<string | null> => {
     let answer: string | null = null
     let clean = false
+    // Por voz quem fala é o modo de voz.
+    const say = !voice && aloud.current
+    let speaker: Speaker | undefined
+    const speech = () => (say && aloud.current ? (speaker ??= createSpeaker(() => {}, undefined, MAX_SPOKEN)) : undefined)
     if (!modelId || !enabled.length) {
       props.onError('Ativa pelo menos um modelo nas definições.')
       return answer
@@ -247,12 +264,13 @@ export function Chat(props: Props) {
       running.set(id, entry)
       if (replaceFrom) setMessages((list) => list.slice(0, list.findIndex((m) => m.id === replaceFrom)))
       notify()
-      await stream(`conversations/${id}/send`, { content, attachments, replaceFrom, modelId: once, voice }, entry.abort.signal, (event) => {
+      await stream(`conversations/${id}/send`, { content, attachments, replaceFrom, modelId: once, voice: voice || (say && !once) }, entry.abort.signal, (event) => {
         if (event.type === 'delta') {
           entry.text += event.text
           entry.thoughtMs ||= Date.now() - entry.started
           entry.phase = 'write'
           onText?.(entry.text)
+          speech()?.add(entry.text)
         }
         if (event.type === 'thinking') {
           entry.thinking += event.text
@@ -282,6 +300,8 @@ export function Chat(props: Props) {
           running.delete(id!)
           answer = event.message.content || null
           clean = Boolean(answer) && !event.message.error
+          if (answer) speech()?.end(answer)
+          else speaker?.end('')
           // Avisa quando a resposta chega e a app não está à frente.
           if (window.olivia && !document.hasFocus()) {
             new Notification('OLIVIA', { body: event.message.content.slice(0, 140) || event.message.error, silent: true })
@@ -296,6 +316,8 @@ export function Chat(props: Props) {
     } finally {
       if (id) {
         const aborted = running.get(id)?.abort.signal.aborted
+        if (aborted && speaker) stopSpeaking()
+        else if (!answer) speaker?.end('')
         running.delete(id)
         notify()
         // O servidor guarda a resposta parcial depois de a ligação fechar.
@@ -388,8 +410,8 @@ export function Chat(props: Props) {
 
   return (
     <div className="chat-split">
-    <div className={empty ? 'chat is-empty' : 'chat'}>
-      {empty && <Rosette />}
+    <div className={empty && !props.aloud ? 'chat is-empty' : 'chat'}>
+      {empty && !props.aloud && <Rosette />}
       <header className="bar">
         <strong>{conversation?.title ?? 'Nova conversa'}</strong>
         {project && <span className="chip">{project.name}</span>}
@@ -405,7 +427,7 @@ export function Chat(props: Props) {
           </button>
         )}
         {notice && <small className="notice">{notice}</small>}
-        <button
+        {!props.aloud && <button
           className={isPrivate ? 'ghost on incognito' : 'ghost incognito'}
           onClick={isPrivate ? undefined : props.onPrivate}
           aria-pressed={isPrivate}
@@ -413,7 +435,7 @@ export function Chat(props: Props) {
           title={isPrivate ? 'Conversa privada: sem memória, apaga-se ao sair' : 'Nova conversa privada: não usa a memória e apaga-se ao sair'}
         >
           <Icon name="incognito" />
-        </button>
+        </button>}
         {project?.workdir && (
           <button className="ghost folder" onClick={() => api(`projects/${project.id}/open`, 'POST').catch((e) => props.onError(e.message))} title={project.workdir}>
             <Icon name="folder" /> Abrir pasta
@@ -448,7 +470,7 @@ export function Chat(props: Props) {
       >
         {empty && (
           <div className="empty">
-            <h1>{isPrivate ? 'Conversa privada' : (<><span>{greeting}.</span> Em que posso ajudar?</>)}</h1>
+            {props.aloud ? <p>O que disseres e o que eu responder fica escrito aqui.</p> : <h1>{isPrivate ? 'Conversa privada' : (<><span>{greeting}.</span> Em que posso ajudar?</>)}</h1>}
             {isPrivate && <p className="private-note">Não usa nem grava memória, e apaga-se quando saíres daqui.</p>}
             {!enabled.length && (
               <button className="primary" onClick={props.onSettings}>
@@ -686,6 +708,7 @@ export function Chat(props: Props) {
         </ul>
       )}
       <Composer
+        simple={props.aloud}
         key={conversationId ?? 'novo'}
         state={state}
         settings={settings}
@@ -700,7 +723,7 @@ export function Chat(props: Props) {
         onBackground={(content) => props.onBackground(content, modelId, settings.projectId)}
         onError={props.onError}
       />
-      {empty && enabled.length > 0 && (
+      {empty && !props.aloud && enabled.length > 0 && (
         <div className="suggestions">
           {IDEAS.map((idea) => (
             <button key={idea.title} onClick={() => window.dispatchEvent(new CustomEvent('olivia:prefill', { detail: idea.text }))}>

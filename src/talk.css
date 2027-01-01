@@ -1,0 +1,55 @@
+/* A aba «Falar com a Olivia»: a cara de um lado, a conversa do outro. */
+.talk { flex: 1; min-height: 0; display: flex; }
+.talk-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 32px; }
+.talk-stage .bar { align-self: stretch; }
+.talk-face { flex: 1; min-height: 0; width: 100%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 8px 24px; }
+.talk-status { min-height: 62px; padding: 0 24px; text-align: center; }
+.talk-status p { margin: 0; font-size: 19px; font-weight: 500; letter-spacing: -.015em; text-wrap: balance; }
+.talk-status small { color: var(--faint); }
+.talk-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; padding: 0 16px; }
+.talk-controls .primary { min-width: 116px; }
+.talk-chat { flex: 0 0 clamp(340px, 38%, 480px); min-width: 0; display: flex; background: var(--side); border-left: 1px solid var(--line); }
+.talk-chat .chat { min-width: 0; }
+.talk-chat .empty { min-height: 100%; justify-content: center; align-items: center; text-align: center; }
+.talk-chat .empty p { max-width: 26ch; }
+.desktop .talk-stage .bar { padding-right: 14px; }
+
+.face { width: 100%; height: 100%; max-width: 480px; max-height: 480px; overflow: visible; --ink: #1a1c15; --skin: color-mix(in srgb, var(--accent) 26%, #fbfcf7); fill: none; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-theme='light'] .face { --skin: color-mix(in srgb, var(--accent) 9%, #fff); }
+.face-hair { stroke: var(--accent); stroke-width: 1.3; opacity: .75; transform-origin: 200px 200px; transform: scale(calc(1 + var(--open, 0) * .025)); animation: face-turn 90s linear infinite; }
+.face-skin { fill: var(--skin); stroke: var(--accent); stroke-width: 2; }
+.face-head { transform-origin: 200px 220px; transition: transform .6s var(--ease); animation: face-breathe 5s ease-in-out infinite; }
+.face-cheek { fill: color-mix(in srgb, var(--accent) 55%, #e0846f); opacity: .42; }
+.face-brow, .face-nose, .face-lash { stroke: var(--ink); stroke-width: 4; transition: transform .4s var(--ease); }
+.face-nose { stroke-width: 3; opacity: .55; }
+.face-iris { fill: var(--ink); }
+.face-spark { fill: var(--skin); }
+.face-eye { animation: face-blink 5.2s infinite; }
+.face-look { transform: translate(var(--x, 0), var(--y, 0)); transition: transform .35s var(--ease); }
+.face-throat { fill: #3a1f1b; }
+.face-tongue { fill: #d77a72; }
+.face-lips { stroke: var(--ink); stroke-width: 4.5; }
+
+.face.listening .face-head { transform: rotate(4deg); }
+.face.listening .face-brow { transform: translateY(-7px); }
+.face.thinking .face-look { transform: translate(6px, -8px); }
+.face.thinking .face-brow:nth-of-type(1) { transform: translateY(-8px); }
+
+@keyframes face-blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.06); } }
+@keyframes face-breathe { 50% { translate: 0 3px; } }
+@keyframes face-turn { to { rotate: 360deg; } }
+
+@media (max-width: 900px) {
+  .talk { flex-direction: column; }
+  .talk-stage { flex: 0 0 46%; min-height: 0; padding-bottom: 14px; }
+  .talk-status { min-height: 48px; }
+  .talk-status p { font-size: 16px; }
+  .talk-controls { margin-top: 4px; }
+  .talk-chat { flex: 1; min-height: 0; border-left: 0; border-top: 1px solid var(--line); }
+  .talk-chat .bar { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* A boca continua: é ela que mostra que a Olivia está a falar. */
+  .face-hair, .face-head, .face-eye { animation: none; }
+  .face-hair { transform: none; }
+}

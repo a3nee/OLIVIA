@@ -31,7 +31,7 @@ function beep() {
 }
 
 /** Uma resposta longa é lida até aqui; o resto fica no ecrã. */
-const MAX_SPOKEN = 600
+export const MAX_SPOKEN = 600
 
 const plain = (text: string) =>
   text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
@@ -54,15 +54,12 @@ export function useVoiceMode(
 
   /** Atalho global: ouve o próximo pedido sem ser preciso dizer «Olivia». */
   const listen = useRef({ wanted: false, now: () => {} })
-  useEffect(
-    () =>
-      window.olivia?.onListen?.(() => {
-        listen.current.wanted = true
-        setEnabled(true)
-        listen.current.now()
-      }),
-    [],
-  )
+  const listenNow = () => {
+    listen.current.wanted = true
+    setEnabled(true)
+    listen.current.now()
+  }
+  useEffect(() => window.olivia?.onListen?.(listenNow), [])
 
   useEffect(() => {
     localStorage.setItem('voice', enabled ? 'on' : 'off')
@@ -77,6 +74,8 @@ export function useVoiceMode(
     let awakeUntil = 0
     let talkUntil = 0
     let answeredAt = 0
+    /** A última vez que se leu em voz alta algo que não foi pedido por voz. */
+    let readAt = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     let queue = Promise.resolve()
     let release = () => {}
@@ -165,6 +164,8 @@ export function useVoiceMode(
       if (!alive || !text) return
       if (INVENTED.test(text.normalize('NFD').replace(/\p{M}/gu, ''))) return
       const called = matchWake(text)
+      // O que se ouviu enquanto ela lia era, o mais certo, a voz dela.
+      if (called === null && startedAt < readAt) return
       const chatting = called === null && talking(startedAt)
       // A meio da resposta, sem o nome, só conta o que não parece ser a própria voz dela.
       if (chatting && busy && !isInterruption(text, saying!())) return
@@ -247,6 +248,7 @@ export function useVoiceMode(
           return segmenter.reset()
         }
         deaf = false
+        if (!busy && nowSaying()) readAt = Date.now()
         vad.postMessage({ frame: data }, [data.buffer])
       }
       context.createMediaStreamSource(stream).connect(node)
@@ -295,5 +297,5 @@ export function useVoiceMode(
     }
   }, [state])
 
-  return { enabled, state, heard, percent, toggle: () => setEnabled((on) => !on), interrupt: stopSpeaking, continuous, toggleContinuous: () => setContinuous((on) => !on) }
+  return { enabled, state, heard, percent, listen: listenNow, turnOff: () => setEnabled(false), toggle: () => setEnabled((on) => !on), interrupt: stopSpeaking, continuous, toggleContinuous: () => setContinuous((on) => !on) }
 }

@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { azureSpeech, split } from '../server/tts.ts'
 import { pronounceable, speakable } from '../src/speakable.ts'
 import { createSpeaker, sentenceEnd, stopSpeaking } from '../src/speech.ts'
+import { follow, mouthFor, mouthPath, REST } from '../src/mouth.ts'
 import { createSegmenter } from '../src/segmenter.ts'
 import { corrections } from '../src/vocabulary.ts'
 import { isDismissal, matchWake, seemsUnfinished } from '../src/wake.ts'
@@ -293,4 +294,16 @@ test('a voz de Lisboa lê com a pronúncia de Portugal e corta as frases comprid
   assert.match(read('Este teste.'), /eʃtɨ/)
   const long = fit('A professora falou da matéria do teste, '.repeat(40) + 'e acabou.')
   assert.ok(long.length > 1 && long.every((p) => p.ids.length <= tables.config.max_tokens))
+})
+
+test('a boca abre com a voz, fecha no silêncio e não mexe com ruído', () => {
+  assert.deepEqual(mouthFor(0, 3), REST)
+  assert.deepEqual(mouthFor(0.03, 3), REST)
+  assert.ok(mouthFor(0.5, 1).open > mouthFor(0.2, 1).open)
+  let mouth = REST
+  for (let i = 0; i < 6; i++) mouth = follow(mouth, mouthFor(0.5, i / 60), 1 / 60)
+  assert.ok(mouth.open > 0.5, 'acompanha a voz em menos de um décimo de segundo')
+  for (let i = 0; i < 30; i++) mouth = follow(mouth, mouthFor(0, i / 60), 1 / 60)
+  assert.equal(mouth.open, 0)
+  assert.doesNotMatch(mouthPath(mouthFor(1, 2)) + mouthPath(REST), /NaN|--/)
 })
