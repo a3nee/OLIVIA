@@ -31,7 +31,7 @@ export function decodeSounds(header: string | null): Sound[] {
 
 export type MouthShape = 'rest' | 'closed' | 'teeth' | 'tongue' | 'mid' | 'wide' | 'open' | 'round' | 'pucker'
 
-export interface Mouth {
+export interface SoundMouth {
   shape: MouthShape
   /** De 0 (fechada) a 1 (toda aberta). */
   open: number
@@ -39,7 +39,7 @@ export interface Mouth {
   width: number
 }
 
-const SHAPES: Record<MouthShape, Omit<Mouth, 'shape'>> = {
+const SHAPES: Record<MouthShape, Omit<SoundMouth, 'shape'>> = {
   rest: { open: 0, width: 0.5 },
   closed: { open: 0, width: 0.5 },
   teeth: { open: 0.12, width: 0.55 },
@@ -100,14 +100,14 @@ export function mouthMoves(sounds: Sound[]): MouthMove[] {
 const BLEND = 40
 
 /** A boca num instante do áudio. Passa de uma forma para a outra sem saltos, mas chega sempre a cada uma. */
-export function mouthAt(moves: MouthMove[], ms: number): Mouth {
+export function mouthAt(moves: MouthMove[], ms: number): SoundMouth {
   const i = moves.findIndex((move) => ms < move.end)
   if (i < 0 || ms < 0) return { shape: 'rest', ...SHAPES.rest }
   const { shape, end } = moves[i]
   const length = (k: number) => moves[k].end - (moves[k - 1]?.end ?? 0)
   const here = SHAPES[shape]
   /** Mistura com a forma do lado: metade na fronteira, nada a partir de «reach». */
-  const toward = (k: number, distance: number): Mouth | undefined => {
+  const toward = (k: number, distance: number): SoundMouth | undefined => {
     if (!moves[k]) return
     const reach = Math.min(BLEND, length(i) / 2, length(k) / 2)
     if (distance >= reach) return
@@ -117,7 +117,3 @@ export function mouthAt(moves: MouthMove[], ms: number): Mouth {
   }
   return toward(i - 1, ms - (end - length(i))) ?? toward(i + 1, end - ms) ?? { shape, ...here }
 }
-
-/** A boca quando só se sabe o volume, de 0 a 1. */
-export const mouthFromLevel = (level: number): Mouth =>
-  level < 0.05 ? { shape: 'rest', ...SHAPES.rest } : { shape: level < 0.5 ? 'mid' : 'open', open: level, width: 0.5 }

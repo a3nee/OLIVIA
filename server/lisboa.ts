@@ -5,7 +5,7 @@
  */
 import { join } from 'node:path'
 import type { InferenceSession } from 'onnxruntime-node'
-import type { Sound } from '../shared/mouth.ts'
+import type { Sound } from '../shared/sounds.ts'
 import { DATA_DIR } from './config.ts'
 import { downloadFiles } from './download.ts'
 import pronuncia from './lisboa/pronuncia.cjs'

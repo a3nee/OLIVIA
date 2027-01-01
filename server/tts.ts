@@ -4,7 +4,7 @@
  * também a Raquel e a Fernanda (o texto vai para a Microsoft). Enquanto a voz descarrega, ou se
  * falhar, usa a do Google Tradutor.
  */
-import type { Sound } from '../shared/mouth.ts'
+import type { Sound } from '../shared/sounds.ts'
 import type { VoiceId } from '../shared/types.ts'
 
 const URL_BASE = 'https://translate.google.com/translate_tts'

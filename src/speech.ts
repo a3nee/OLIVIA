@@ -1,4 +1,4 @@
-import { decodeSounds, mouthAt, mouthFromLevel, mouthMoves, SOUNDS_HEADER, type Mouth, type MouthMove } from '../shared/mouth.ts'
+import { decodeSounds, mouthAt, mouthMoves, SOUNDS_HEADER, type MouthMove, type SoundMouth } from '../shared/sounds.ts'
 import { speakable } from './speakable.ts'
 
 /**
@@ -44,9 +44,9 @@ export function speakingLevel() {
 /** O áudio a tocar e as formas da boca que o acompanham (vazio se a voz não diz os sons). */
 let mouthing: { audio: HTMLAudioElement; moves: MouthMove[] } | undefined
 
-/** A boca da Olivia agora: segue cada som com a voz F07, e o volume com as outras. */
-export function mouthNow(): Mouth {
-  if (!mouthing?.moves.length) return mouthFromLevel(speakingLevel())
+/** A boca no som que está a ser dito. Sem resposta quando a voz não diz os sons (só a F07 os diz): aí usa-se speakingLevel(). */
+export function mouthNow(): SoundMouth | undefined {
+  if (!mouthing?.moves.length) return
   // O som ouve-se um pouco depois de sair do elemento (sobretudo com auscultadores sem fios).
   const late = meter?.context.outputLatency || 0
   return mouthAt(mouthing.moves, (mouthing.audio.currentTime - late) * 1000)

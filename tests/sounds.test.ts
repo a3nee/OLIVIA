@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import tables from '../server/lisboa/tabelas.json' with { type: 'json' }
-import { decodeSounds, encodeSounds, mouthAt, mouthFromLevel, mouthMoves, shapeOf, SOUNDS_HEADER } from '../shared/mouth.ts'
+import { decodeSounds, encodeSounds, mouthAt, mouthMoves, shapeOf, SOUNDS_HEADER } from '../shared/sounds.ts'
 import { createSpeaker, mouthNow, stopSpeaking } from '../src/speech.ts'
 
 process.env.OLIVIA_DATA ??= join(tmpdir(), 'olivia-test-boca')
@@ -77,27 +77,24 @@ function fakeAudio(headers: Record<string, string>) {
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 
-test('enquanto fala, a boca segue o tempo do áudio e fecha quando se cala', async () => {
+test('enquanto fala, a boca segue o tempo do áudio e larga-o quando se cala', async () => {
   const audios = fakeAudio({ [SOUNDS_HEADER]: encodeSounds([{ sound: 'm', end: 100 }, { sound: 'a', end: 300 }]) })
   createSpeaker(() => {}).end('Má.')
   await settle()
   audios[0].currentTime = 0.04
-  assert.equal(mouthNow().shape, 'closed')
+  assert.equal(mouthNow()?.shape, 'closed')
   audios[0].currentTime = 0.2
   assert.deepEqual(mouthNow(), { shape: 'open', open: 1, width: 0.65 })
   stopSpeaking()
   await settle()
-  assert.equal(mouthNow().shape, 'rest')
+  assert.equal(mouthNow(), undefined)
 })
 
-test('sem os sons, a boca segue o volume', async () => {
+test('sem os sons, a cara fica a saber que tem de seguir o volume', async () => {
   const audios = fakeAudio({})
   createSpeaker(() => {}).end('Má.')
   await settle()
   audios[0].currentTime = 0.2
-  // Aqui não há medidor de volume: fica fechada em vez de inventar.
-  assert.deepEqual(mouthNow(), mouthFromLevel(0))
+  assert.equal(mouthNow(), undefined)
   stopSpeaking()
-  assert.equal(mouthFromLevel(0).shape, 'rest')
-  assert.equal(mouthFromLevel(0.8).open, 0.8)
 })
