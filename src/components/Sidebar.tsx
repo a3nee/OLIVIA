@@ -16,6 +16,7 @@ interface Props {
   /** Abre a barra, se estiver recolhida, e vai para a pesquisa. */
   onSearch: () => void
   onOpen: (view: View) => void
+  onTalk: () => void
   onNewChat: (projectId?: string | null) => void
   onRename: (c: Conversation, title: string) => void
   onPin: (c: Conversation) => void
@@ -38,7 +39,7 @@ function groupByDate(list: Conversation[]): [string, Conversation[]][] {
     .filter(([, items]) => items.length)
 }
 
-export function Sidebar({ state, view, running, voiceOn, onVoice, onSearch, onOpen, onNewChat, onRename, onPin, onDelete }: Props) {
+export function Sidebar({ state, view, running, voiceOn, onVoice, onSearch, onOpen, onTalk, onNewChat, onRename, onPin, onDelete }: Props) {
   const [search, setSearch] = useState('')
   const [renaming, setRenaming] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -129,6 +130,9 @@ export function Sidebar({ state, view, running, voiceOn, onVoice, onSearch, onOp
 
       <button className={view.kind === 'today' ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind: 'today' })} title="Hoje">
         <Icon name="sun" /> <span>Hoje</span>
+      </button>
+      <button className={view.kind === 'talk' ? 'item nav active' : 'item nav'} onClick={onTalk} title="Falar com a Olivia">
+        <Icon name="face" /> <span>Falar com a Olivia</span>
       </button>
       {(['plugins', 'artifacts'] as const).map((kind) => (
         <button key={kind} className={view.kind === kind ? 'item nav active' : 'item nav'} onClick={() => onOpen({ kind })} title={kind === 'plugins' ? 'Plugins' : 'Artifacts'}>

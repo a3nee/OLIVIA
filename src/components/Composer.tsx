@@ -19,6 +19,8 @@ interface Props {
   models: Model[]
   modelId: string
   busy: boolean
+  /** Só o essencial: por voz, o modelo e a pesquisa são escolhidos pela app. */
+  simple?: boolean
   onChange: (patch: Partial<Draft>) => void
   /** A que conversa pertence o que se está a escrever. */
   draftId: string
@@ -37,7 +39,7 @@ const ACCESS: Option[] = [
   { value: 'full', label: 'Acesso total', hint: 'Faz tudo no PC sem perguntar' },
 ]
 
-export function Composer({ state, settings, models, modelId, busy, draftId, onChange, onSend, onEditLast, onStop, onBackground, onError }: Props) {
+export function Composer({ state, settings, models, modelId, busy, simple, draftId, onChange, onSend, onEditLast, onStop, onBackground, onError }: Props) {
   const [text, setText] = useState(() => draftOf(draftId).text)
   const [files, setFiles] = useState<Attachment[]>(() => draftOf(draftId).files)
   // O que ficou por enviar continua aqui quando se volta à conversa.
@@ -317,7 +319,7 @@ export function Composer({ state, settings, models, modelId, busy, draftId, onCh
           }}
         />
 
-        {settings.mode === 'chat' && provider?.kind !== 'openai' && (
+        {!simple && settings.mode === 'chat' && provider?.kind !== 'openai' && (
           <button className={settings.web ? 'ghost on' : 'ghost'} aria-pressed={settings.web} onClick={() => onChange({ web: !settings.web })}>
             <Icon name="globe" /> <span className="tool-name">Web</span>
           </button>
@@ -345,14 +347,14 @@ export function Composer({ state, settings, models, modelId, busy, draftId, onCh
 
         <span className="spacer" />
 
-        <Dropdown
+        {!simple && <Dropdown
           title="Modelo"
           placeholder="Escolhe um modelo"
           value={modelId}
           options={modelOptions}
           onChange={(id) => onChange({ modelId: id })}
-        />
-        {model && effort && (
+        />}
+        {!simple && model && effort && (
           <Dropdown
             title="Qualidade da resposta"
             value={effort}
@@ -361,13 +363,13 @@ export function Composer({ state, settings, models, modelId, busy, draftId, onCh
           />
         )}
 
-        {text.trim() && !files.length && !text.startsWith('/') && (
+        {!simple && text.trim() && !files.length && !text.startsWith('/') && (
           <button className="ghost" onClick={background} title="Fazer em segundo plano e avisar quando acabar" aria-label="Fazer em segundo plano">
             <Icon name="clock" />
           </button>
         )}
 
-        <button
+        {!simple && <><button
           className={english ? 'ghost on' : 'ghost'}
           aria-pressed={english}
           disabled={dictating}
@@ -385,7 +387,7 @@ export function Composer({ state, settings, models, modelId, busy, draftId, onCh
           aria-label={voice.state === 'recording' ? 'Parar' : 'Falar'}
         >
           <Icon name={voice.state === 'recording' ? 'stop' : 'mic'} />
-        </button>
+        </button></>}
 
         {busy && !text.trim() && !files.length ? (
           <button className="send" onClick={onStop} title="Parar (Esc)" aria-label="Parar">

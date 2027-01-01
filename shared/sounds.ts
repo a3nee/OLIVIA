@@ -35,12 +35,12 @@ export interface SoundMouth {
   shape: MouthShape
   /** De 0 (fechada) a 1 (toda aberta). */
   open: number
-  /** De 0 (lábios em bico) a 1 (lábios esticados); 0,5 é o normal. */
+  /** De 0 (lábios em bico) a 1 (lábios esticados); em repouso é 0,62, como em src/mouth.ts. */
   width: number
 }
 
 const SHAPES: Record<MouthShape, Omit<SoundMouth, 'shape'>> = {
-  rest: { open: 0, width: 0.5 },
+  rest: { open: 0, width: 0.62 },
   closed: { open: 0, width: 0.5 },
   teeth: { open: 0.12, width: 0.55 },
   tongue: { open: 0.25, width: 0.6 },

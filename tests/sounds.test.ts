@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import tables from '../server/lisboa/tabelas.json' with { type: 'json' }
 import { decodeSounds, encodeSounds, mouthAt, mouthMoves, shapeOf, SOUNDS_HEADER } from '../shared/sounds.ts'
+import { createLips } from '../src/lipsync.ts'
+import { REST } from '../src/mouth.ts'
 import { createSpeaker, mouthNow, stopSpeaking } from '../src/speech.ts'
 
 process.env.OLIVIA_DATA ??= join(tmpdir(), 'olivia-test-boca')
@@ -36,6 +38,11 @@ test('todos os sons da F07 têm uma forma da boca', () => {
   const mid = symbols.slice(17).filter((s: string) => shapeOf(s) === 'mid')
   assert.deepEqual(mid, ['k', 'ɡ', 'ʁ', 'ɐ', 'ɨ', 'ɐ̃', 'ɐ̃ʊ̃'])
   assert.equal(shapeOf(''), 'rest')
+})
+
+test('a boca da voz e a do volume descansam na mesma forma', () => {
+  const { open, width } = mouthAt([], 0)
+  assert.deepEqual({ open, width }, REST)
 })
 
 test('a boca fecha no «p», abre no «a» e não dá saltos', () => {
@@ -85,9 +92,17 @@ test('enquanto fala, a boca segue o tempo do áudio e larga-o quando se cala', a
   assert.equal(mouthNow()?.shape, 'closed')
   audios[0].currentTime = 0.2
   assert.deepEqual(mouthNow(), { shape: 'open', open: 1, width: 0.65 })
+  // A cara recebe a boca do som, sem atraso.
+  const lips = createLips()
+  assert.equal(lips(1).open, 1)
   stopSpeaking()
   await settle()
   assert.equal(mouthNow(), undefined)
+  // Interrompida a meio, a boca fecha aos poucos até à forma de repouso.
+  const closing = lips(1.016).open
+  assert.ok(closing > 0 && closing < 1)
+  for (let i = 2; i < 100; i++) lips(1 + i * 0.016)
+  assert.equal(lips(3).open, REST.open)
 })
 
 test('sem os sons, a cara fica a saber que tem de seguir o volume', async () => {

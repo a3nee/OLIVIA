@@ -10,7 +10,12 @@ let stop: (() => void) | undefined
 /** Mede o volume da voz enquanto fala, para o logótipo da bolha mexer com ela. */
 let meter: { context: AudioContext; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer> } | undefined
 
+/** Está a tocar som que não passa pelo medidor (a voz do Windows, ou o medidor ainda parado)? */
+let blind = false
+export const unmeasured = () => blind
+
 function measure(audio: HTMLAudioElement) {
+  blind = true
   try {
     if (!meter) {
       const context = new AudioContext()
@@ -23,6 +28,7 @@ function measure(audio: HTMLAudioElement) {
     // Sem o contexto a correr o som passaria por ele e ficaria mudo: aí toca sem medir.
     if (meter.context.state !== 'running') return
     meter.context.createMediaElementSource(audio).connect(meter.analyser)
+    blind = false
   } catch {
     // Medir é um extra: a voz toca na mesma.
   }
@@ -146,6 +152,7 @@ export function createSpeaker(onEnd: () => void, onStart?: (said: () => string) 
       await ended
     } finally {
       if (mouthing?.audio === audio) mouthing = undefined
+      blind = false
       URL.revokeObjectURL(url)
     }
   }
@@ -158,7 +165,11 @@ export function createSpeaker(onEnd: () => void, onStart?: (said: () => string) 
       const utterance = new SpeechSynthesisUtterance(text)
       utterance.voice = voice
       utterance.lang = voice.lang
-      utterance.onend = utterance.onerror = () => resolve()
+      blind = true
+      utterance.onend = utterance.onerror = () => {
+        blind = false
+        resolve()
+      }
       speechSynthesis.speak(utterance)
     })
 

@@ -9,6 +9,7 @@ import './styles.css'
 import './answer.css'
 import './settings.css'
 import './polish.css'
+import './talk.css'
 import './overlay.css'
 import { startTheme } from './theme.ts'
 
