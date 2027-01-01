@@ -1,4 +1,4 @@
-/** A forma da boca, à parte do desenho da cara: hoje segue o volume da voz. */
+/** A forma da boca, à parte do desenho da cara. Aqui segue o volume da voz; com a F07 segue cada som (ver shared/sounds.ts). */
 export interface Mouth {
   /** De 0 (fechada) a 1 (bem aberta). */
   open: number

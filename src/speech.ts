@@ -1,3 +1,4 @@
+import { decodeSounds, mouthAt, mouthMoves, SOUNDS_HEADER, type MouthMove, type SoundMouth } from '../shared/sounds.ts'
 import { speakable } from './speakable.ts'
 
 /**
@@ -46,6 +47,17 @@ export function speakingLevel() {
   return Math.min(1, Math.sqrt(sum / meter.data.length) * 4)
 }
 
+/** O áudio a tocar e as formas da boca que o acompanham (vazio se a voz não diz os sons). */
+let mouthing: { audio: HTMLAudioElement; moves: MouthMove[] } | undefined
+
+/** A boca no som que está a ser dito. Sem resposta quando a voz não diz os sons (só a F07 os diz): aí usa-se speakingLevel(). */
+export function mouthNow(): SoundMouth | undefined {
+  if (!mouthing?.moves.length) return
+  // O som ouve-se um pouco depois de sair do elemento (sobretudo com auscultadores sem fios).
+  const late = meter?.context.outputLatency || 0
+  return mouthAt(mouthing.moves, (mouthing.audio.currentTime - late) * 1000)
+}
+
 /** Onde acaba a última frase completa. Não corta abreviaturas nem blocos de código. */
 export function sentenceEnd(markdown: string) {
   let end = 0
@@ -54,6 +66,12 @@ export function sentenceEnd(markdown: string) {
     if (markdown.slice(0, next).split('```').length % 2) end = next
   }
   return end
+}
+
+/** Uma parte pronta a tocar. */
+interface Spoken {
+  blob: Blob
+  moves: MouthMove[]
 }
 
 export interface Speaker {
@@ -116,10 +134,10 @@ export function createSpeaker(onEnd: () => void, onStart?: (said: () => string) 
       signal: abort.signal,
     })
     if (!res.ok) throw new Error(`Voz: erro ${res.status}`)
-    return res.blob()
+    return { blob: await res.blob(), moves: mouthMoves(decodeSounds(res.headers.get(SOUNDS_HEADER))) }
   }
 
-  const play = async (blob: Blob) => {
+  const play = async ({ blob, moves }: Spoken) => {
     const url = URL.createObjectURL(blob)
     try {
       audio = new Audio(url)
@@ -129,9 +147,11 @@ export function createSpeaker(onEnd: () => void, onStart?: (said: () => string) 
         audio!.onpause = resolve
         audio!.onerror = reject
       })
+      mouthing = { audio, moves }
       await audio.play()
       await ended
     } finally {
+      if (mouthing?.audio === audio) mouthing = undefined
       blind = false
       URL.revokeObjectURL(url)
     }
@@ -161,12 +181,12 @@ export function createSpeaker(onEnd: () => void, onStart?: (said: () => string) 
   }
 
   const run = async () => {
-    let ready: { text: string; blob: Promise<Blob> } | undefined
+    let ready: { text: string; spoken: Promise<Spoken> } | undefined
     const prepare = () => {
       if (ready || !queue.length) return
       const text = nextPart()
-      ready = { text, blob: fetchAudio(text) }
-      ready.blob.catch(() => {})
+      ready = { text, spoken: fetchAudio(text) }
+      ready.spoken.catch(() => {})
     }
     while (!done) {
       prepare()
@@ -175,14 +195,14 @@ export function createSpeaker(onEnd: () => void, onStart?: (said: () => string) 
         await new Promise<void>((resolve) => (wake = resolve))
         continue
       }
-      const { text, blob } = ready
+      const { text, spoken } = ready
       ready = undefined
       if (!started) {
         started = true
         onStart?.(() => said)
       }
       try {
-        const current = await blob
+        const current = await spoken
         if (done) return
         // A parte seguinte prepara-se enquanto esta toca.
         prepare()

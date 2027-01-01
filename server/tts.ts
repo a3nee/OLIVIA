@@ -4,6 +4,7 @@
  * também a Raquel e a Fernanda (o texto vai para a Microsoft). Enquanto a voz descarrega, ou se
  * falhar, usa a do Google Tradutor.
  */
+import type { Sound } from '../shared/sounds.ts'
 import type { VoiceId } from '../shared/types.ts'
 
 const URL_BASE = 'https://translate.google.com/translate_tts'
@@ -72,6 +73,8 @@ export async function azureSpeech(text: string, { key, region, voice = 'raquel',
 export interface Speech {
   audio: Buffer
   type: 'audio/mpeg' | 'audio/wav'
+  /** Cada som e o seu tempo, para a boca; só a F07 os sabe. */
+  sounds?: Sound[]
 }
 
 async function googleSpeech(text: string): Promise<Buffer> {
@@ -87,7 +90,7 @@ export const isCloud = (voice: VoiceId) => voice === 'raquel' || voice === 'fern
 export async function localVoice(voice: VoiceId) {
   if (voice === 'dii') {
     const piper = await import('./piper.ts')
-    return { prepare: piper.prepare, isReady: piper.isReady, speech: piper.piperSpeech }
+    return { prepare: piper.prepare, isReady: piper.isReady, speech: async (text: string, speed: number) => ({ audio: await piper.piperSpeech(text, speed) }) }
   }
   const lisboa = await import('./lisboa.ts')
   return { prepare: lisboa.prepare, isReady: lisboa.isReady, speech: lisboa.lisboaSpeech }
@@ -103,7 +106,7 @@ export async function synthesize(text: string, { voice, speed, azure }: VoiceOpt
   }
   try {
     const local = await localVoice(voice)
-    if (local.isReady()) return { audio: await local.speech(text, speed), type: 'audio/wav' }
+    if (local.isReady()) return { ...(await local.speech(text, speed)), type: 'audio/wav' }
     // Não faz esperar quem pediu: prepara a voz para a próxima vez.
     local.prepare().catch((e) => console.warn('Voz local indisponível:', (e as Error).message))
   } catch (e) {
