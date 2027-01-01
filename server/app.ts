@@ -28,6 +28,7 @@ import { today } from './today.ts'
 import { agendaApi } from './agenda.ts'
 import { pluginOn } from './actions.ts'
 import { briefing } from './briefing.ts'
+import { encodeSounds, SOUNDS_HEADER } from '../shared/mouth.ts'
 import { azureSpeech, synthesize, type VoiceOptions, isCloud, localVoice } from './tts.ts'
 import { findCli } from './providers/process.ts'
 import { listRemoteModels } from './providers/openai.ts'
@@ -153,8 +154,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   if (resource === 'speak' && method === 'POST') {
     const text = str((await body(req)).text).trim().slice(0, 5000)
     if (!text) throw new HttpError(400, 'Nada para ler')
-    const { audio, type } = await synthesize(text, voiceOptions())
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': audio.length })
+    const { audio, type, sounds } = await synthesize(text, voiceOptions())
+    const timed = encodeSounds(sounds)
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': audio.length, ...(timed && { [SOUNDS_HEADER]: timed }) })
     return res.end(audio)
   }
 

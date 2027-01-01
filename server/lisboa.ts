@@ -5,6 +5,7 @@
  */
 import { join } from 'node:path'
 import type { InferenceSession } from 'onnxruntime-node'
+import type { Sound } from '../shared/mouth.ts'
 import { DATA_DIR } from './config.ts'
 import { downloadFiles } from './download.ts'
 import pronuncia from './lisboa/pronuncia.cjs'
@@ -85,7 +86,27 @@ export function fit(sentence: string): Phones[] {
   return [...fit(words.slice(0, half).join(' ')), ...fit(words.slice(half).join(' '))]
 }
 
-async function say({ ids, acento }: Phones, speed: number, rises: boolean, seed: number): Promise<Float32Array> {
+/** Os sinais que não são sons: espaços, pontuação e as marcas de início e fim. */
+const SILENT = /^(<(?!unk).*>|[^\p{L}<]+)$/u
+
+/** Os sons de uma parte, com o tempo de cada um. «start» é onde ela começa no áudio, em amostras. */
+export function soundsOf(ids: number[], durations: number[], start = 0): Sound[] {
+  const sounds: Sound[] = []
+  let position = start
+  for (const [i, id] of ids.entries()) {
+    if (!durations[i]) continue
+    position += durations[i] * config.hop
+    const symbol = config.symbols[id]
+    const sound = SILENT.test(symbol) ? '' : symbol
+    const end = Math.round((position / config.sample_rate) * 1000)
+    const last = sounds.at(-1)
+    if (last && !sound && !last.sound) last.end = end
+    else sounds.push({ sound, end })
+  }
+  return sounds
+}
+
+async function say({ ids, acento }: Phones, speed: number, rises: boolean, seed: number) {
   const { ort, session } = await prepare()
   const integers = (values: number[]) => new ort.Tensor('int64', BigInt64Array.from(values, BigInt), [1, values.length])
   const scalar = (value: number) => new ort.Tensor('float32', Float32Array.of(value), [1])
@@ -125,22 +146,26 @@ async function say({ ids, acento }: Phones, speed: number, rises: boolean, seed:
     )
     if (rise) out = await run(noise, rise.desvio)
   }
-  return (out.audio.data as Float32Array).slice(0, length)
+  return { audio: (out.audio.data as Float32Array).slice(0, length), durations }
 }
 
-export async function lisboaSpeech(text: string, speed = 1): Promise<Buffer> {
+export async function lisboaSpeech(text: string, speed = 1): Promise<{ audio: Buffer; sounds: Sound[] }> {
   const chunks: Float32Array[] = []
+  const sounds: Sound[] = []
+  let length = 0
   for (const line of text.split(/(?<=[.!?…])\s+|\n+/).filter((s) => /[\p{L}\p{N}]/u.test(s))) {
     // Sem sinal no fim, a última sílaba sai cortada.
     const sentence = /[.!?…,;:]["'”’)\]»]*$/.test(line.trim()) ? line.trim() : `${line.trim()}.`
     const parts = fit(sentence)
     for (const [i, phones] of parts.entries()) {
-      const audio = await say(phones, speed, i === parts.length - 1 && subida.simNao(sentence), chunks.length)
+      const { audio, durations } = await say(phones, speed, i === parts.length - 1 && subida.simNao(sentence), chunks.length)
+      sounds.push(...soundsOf(phones.ids, durations, length))
+      length += audio.length
       // Volume igual em todas as frases.
       const peak = audio.reduce((max, v) => Math.max(max, Math.abs(v)), 0.01)
       chunks.push(audio.map((v) => (v / peak) * 0.9))
     }
   }
   if (!chunks.length) throw new Error('Nada para ler.')
-  return wav(chunks, config.sample_rate)
+  return { audio: wav(chunks, config.sample_rate), sounds }
 }

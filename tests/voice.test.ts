@@ -117,7 +117,7 @@ function fakeAudio() {
   const asked: string[] = []
   Object.assign(globalThis, {
     speechSynthesis: { cancel() {}, getVoices: () => [] },
-    fetch: async (_: string, { body }: { body: string }) => (asked.push(JSON.parse(body).text), { ok: true, blob: async () => new Blob() }),
+    fetch: async (_: string, { body }: { body: string }) => (asked.push(JSON.parse(body).text), { ok: true, headers: new Headers(), blob: async () => new Blob() }),
     Audio: class {
       onended = () => {}
       play = async () => void setImmediate(() => this.onended())
