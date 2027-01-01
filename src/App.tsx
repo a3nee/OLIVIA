@@ -10,6 +10,7 @@ import { SettingsPanel, type SettingsTab } from './components/SettingsPanel.tsx'
 import { PluginsPanel } from './components/PluginsPanel.tsx'
 import { ArtifactsPanel } from './components/ArtifactsPanel.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
+import { Talk } from './components/Talk.tsx'
 import { Today } from './components/Today.tsx'
 import { VoiceBar } from './components/VoiceBar.tsx'
 import { useVoiceMode } from './voice.ts'
@@ -20,7 +21,7 @@ import { Palette, type PaletteItem } from './components/Palette.tsx'
 import { TABS } from './components/SettingsPanel.tsx'
 import type { Notice } from '../shared/types.ts'
 
-export type View = { kind: 'today' } | { kind: 'chat'; id: string | null } | { kind: 'settings'; tab?: SettingsTab } | { kind: 'plugins' } | { kind: 'artifacts' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
+export type View = { kind: 'today' } | { kind: 'chat'; id: string | null } | { kind: 'talk'; id: string | null } | { kind: 'settings'; tab?: SettingsTab } | { kind: 'plugins' } | { kind: 'artifacts' } | { kind: 'memory' } | { kind: 'project'; id: string | null }
 
 /** Definições da próxima conversa, antes de ela existir. */
 export type Draft = Pick<Conversation, 'projectId' | 'modelId' | 'effort' | 'mode' | 'useMemory' | 'web' | 'private'>
@@ -44,6 +45,10 @@ export function App() {
   const full = view.kind === 'settings' || view.kind === 'memory'
   const behind = useRef<View>({ kind: 'chat', id: null })
   if (!full) behind.current = view
+  /** A última conversa da aba de falar: ao voltar, continua-se de onde se estava. */
+  const talked = useRef<string | null>(null)
+  if (view.kind === 'talk') talked.current = view.id
+  const [answering, setAnswering] = useState(false)
   const [running, setRunning] = useState<string[]>([])
   const [draft, setDraft] = useState<Draft>(initialDraft)
   const [error, setError] = useState('')
@@ -54,7 +59,7 @@ export function App() {
   // Um pedido por voz segue pelo chat aberto; noutro ecrã começa uma conversa.
   const ask = useCallback((text: string, onText: (partial: string) => void) => {
     return new Promise<string | null>((reply) => {
-      setView((v) => (v.kind === 'chat' ? v : { kind: 'chat', id: null }))
+      setView((v) => (v.kind === 'chat' || v.kind === 'talk' ? v : { kind: 'chat', id: null }))
       setSpoken({ text, reply, onText })
     })
   }, [])
@@ -172,6 +177,7 @@ export function App() {
         },
       },
       { label: 'Hoje', icon: 'sun', run: () => go({ kind: 'today' }) },
+      { label: 'Falar com a Olivia', icon: 'face', run: () => talk(talked.current) },
       { label: 'Memória', icon: 'brain', run: () => go({ kind: 'memory' }) },
       { label: 'Plugins', icon: 'plug', run: () => go({ kind: 'plugins' }) },
       { label: 'Artifacts', icon: 'shapes', run: () => go({ kind: 'artifacts' }) },
@@ -215,6 +221,12 @@ export function App() {
     go({ kind: 'chat', id: null })
   }
 
+  const talk = (id: string | null) => {
+    const known = state.conversations.some((c) => c.id === id)
+    if (!known) setDraft(initialDraft())
+    go({ kind: 'talk', id: known ? id : null })
+  }
+
   const upsert = (conversation: Conversation) =>
     setState(
       (s) =>
@@ -228,6 +240,36 @@ export function App() {
 
   const editing = view.kind === 'project' ? state.projects.find((p) => p.id === view.id) : undefined
 
+  const chat = (id: string | null, onCreated: (id: string) => void, extra?: { aloud: boolean; onBusy: (busy: boolean) => void }) => (
+    <Chat
+      onBackground={async (content, modelId, projectId) => {
+        try {
+          const task = await api<Conversation>('tasks', 'POST', { content, modelId, projectId, effort: draft.effort })
+          upsert(task)
+          setRunning((ids) => [...ids, task.id])
+          setError('')
+          return true
+        } catch (e) {
+          setError((e as Error).message)
+          return false
+        }
+      }}
+      spoken={spoken}
+      request={request}
+      conversationId={id}
+      state={state}
+      draft={draft}
+      onDraft={setDraft}
+      onCreated={onCreated}
+      onConversation={upsert}
+      onProject={(project) => setState((s) => s && { ...s, projects: [...s.projects.filter((p) => p.id !== project.id), project] })}
+      onSettings={() => go({ kind: 'settings' })}
+      onPrivate={() => newChat(null, true)}
+      onError={setError}
+      {...extra}
+    />
+  )
+
   return (
     <div className={full ? 'app full' : sidebar ? 'app' : 'app collapsed'}>
       {palette && <Palette items={paletteItems()} onClose={() => setPalette(false)} />}
@@ -240,6 +282,7 @@ export function App() {
           setTimeout(() => document.getElementById('search')?.focus())
         }}
         onOpen={go}
+        onTalk={() => talk(talked.current)}
         voiceOn={voice.enabled}
         onVoice={voice.toggle}
         onNewChat={(projectId) => newChat(projectId)}
@@ -247,6 +290,7 @@ export function App() {
         onPin={(c) => run(api(`conversations/${c.id}`, 'PATCH', { pinned: !c.pinned }))}
         onDelete={(c) => {
           if (view.kind === 'chat' && view.id === c.id) newChat()
+          if (view.kind === 'talk' && view.id === c.id) talk(null)
           run(api(`conversations/${c.id}`, 'DELETE'))
         }}
       />
@@ -283,33 +327,11 @@ export function App() {
         {view.kind === 'today' && (
           <Today state={state} running={running} onAsk={prefill} onSend={sendTo} onChat={(id) => go({ kind: 'chat', id })} onSettings={(tab) => go({ kind: 'settings', tab })} onError={setError} />
         )}
-        {view.kind === 'chat' && (
-          <Chat
-            onBackground={async (content, modelId, projectId) => {
-              try {
-                const task = await api<Conversation>('tasks', 'POST', { content, modelId, projectId, effort: draft.effort })
-                upsert(task)
-                setRunning((ids) => [...ids, task.id])
-                setError('')
-                return true
-              } catch (e) {
-                setError((e as Error).message)
-                return false
-              }
-            }}
-            spoken={spoken}
-            request={request}
-            conversationId={view.id}
-            state={state}
-            draft={draft}
-            onDraft={setDraft}
-            onCreated={(id) => transition(() => setView({ kind: 'chat', id }))}
-            onConversation={upsert}
-            onProject={(project) => setState((s) => s && { ...s, projects: [...s.projects.filter((p) => p.id !== project.id), project] })}
-            onSettings={() => go({ kind: 'settings' })}
-            onPrivate={() => newChat(null, true)}
-            onError={setError}
-          />
+        {view.kind === 'chat' && chat(view.id, (id) => transition(() => setView({ kind: 'chat', id })))}
+        {view.kind === 'talk' && (
+          <Talk voice={voice} busy={answering} onNew={view.id ? () => talk(null) : undefined}>
+            {chat(view.id, (id) => setView({ kind: 'talk', id }), { aloud: true, onBusy: setAnswering })}
+          </Talk>
         )}
         {view.kind === 'settings' && (
           <SettingsPanel
@@ -354,7 +376,8 @@ export function App() {
             }}
           />
         )}
-        <VoiceBar voice={voice} />
+        {/* Na aba de falar, o estado da voz está por baixo da cara. */}
+        {view.kind !== 'talk' && <VoiceBar voice={voice} />}
       </main>
       {/* Fica depois das zonas de arrastar a janela, senão elas engolem o clique. */}
       {full ? (
